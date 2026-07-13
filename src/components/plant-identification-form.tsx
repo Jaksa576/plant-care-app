@@ -1,16 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useState, useTransition } from "react";
 
 import type {
   ApplyCareSuggestionState,
-  PlantIdentificationState,
   SavePlantIdentificationState,
 } from "@/app/app/plants/actions";
 import { CameraIcon, LeafIcon } from "@/components/icons";
 import { StatusPill } from "@/components/status-pill";
 import type { CareProfileMatchType } from "@/lib/care-profiles/types";
+import {
+  genericIdentificationErrorState,
+  normalizePlantIdentificationState,
+  type PlantIdentificationState,
+} from "@/lib/plant-identification/state";
 import type { PlantIdentificationCandidate } from "@/lib/plant-identification/types";
 
 const emptyIdentificationState: PlantIdentificationState = {
@@ -549,10 +553,26 @@ export function PlantIdentificationPanel({
   fallbackCareSuggestionAction,
   applyCareSuggestionAction,
 }: PlantIdentificationPanelProps) {
-  const [state, formAction, isPending] = useActionState(
-    identifyAction,
-    emptyIdentificationState,
-  );
+  const [state, setState] = useState<PlantIdentificationState>(emptyIdentificationState);
+  const [isIdentifyTransitionPending, startIdentifyTransition] = useTransition();
+  const [isIdentifyActionPending, setIsIdentifyActionPending] = useState(false);
+  const isPending = isIdentifyTransitionPending || isIdentifyActionPending;
+
+  function handleIdentifySubmit() {
+    setIsIdentifyActionPending(true);
+    startIdentifyTransition(() => {
+      void identifyAction(emptyIdentificationState, new FormData())
+        .then((result) => {
+          setState(normalizePlantIdentificationState(result));
+        })
+        .catch(() => {
+          setState(genericIdentificationErrorState);
+        })
+        .finally(() => {
+          setIsIdentifyActionPending(false);
+        });
+    });
+  }
 
   return (
     <section className="rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[color:var(--surface-strong)] p-5 sm:p-6">
@@ -586,16 +606,17 @@ export function PlantIdentificationPanel({
           Add a photo before asking for identification help.
         </div>
       ) : (
-        <form action={formAction} className="mt-5">
+        <div className="mt-5">
           <button
-            type="submit"
+            type="button"
+            onClick={handleIdentifySubmit}
             disabled={isPending}
             className="inline-flex min-h-[var(--tap-target)] w-fit items-center justify-center gap-2 rounded-full bg-[color:var(--accent)] px-5 py-3 text-sm font-semibold text-white transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
           >
             <CameraIcon className="h-4 w-4" />
             {isPending ? "Checking possible matches..." : "Help identify this plant"}
           </button>
-        </form>
+        </div>
       )}
 
       {state.message ? (
