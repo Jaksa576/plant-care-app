@@ -121,6 +121,10 @@ export type WateringReminderState = {
   message: string | null;
 };
 
+function createIdentificationCorrelationId() {
+  return `pia_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
 function logIdentificationDiagnostic(
   reason: string,
   details: Record<string, string | number | boolean | null> = {},
@@ -831,7 +835,8 @@ export async function identifyPlantPhotoAction(
   if (!plantNetConfig) {
     logIdentificationDiagnostic("missing-plantnet-config", {
       flow: "plant-profile",
-      plantId: plant.id,
+      category: "missing_config",
+      correlationId: createIdentificationCorrelationId(),
       hasPhoto: Boolean(plant.primary_photo_path),
     });
 
@@ -852,7 +857,9 @@ export async function identifyPlantPhotoAction(
   } catch (error) {
     logIdentificationDiagnostic("storage-photo-download-threw", {
       flow: "plant-profile",
-      plantId: plant.id,
+      category: "client_or_action_unexpected_error",
+      correlationId: createIdentificationCorrelationId(),
+      errorName: error instanceof Error ? error.name : "unknown",
       errorMessage: error instanceof Error ? error.message : "unknown storage error",
     });
 
@@ -867,7 +874,8 @@ export async function identifyPlantPhotoAction(
   if (photoResult.error || !photoResult.data) {
     logIdentificationDiagnostic("storage-photo-download-failed", {
       flow: "plant-profile",
-      plantId: plant.id,
+      category: "client_or_action_unexpected_error",
+      correlationId: createIdentificationCorrelationId(),
       storageError: photoResult.error?.message ?? null,
     });
 
@@ -886,7 +894,8 @@ export async function identifyPlantPhotoAction(
   ) {
     logIdentificationDiagnostic("unsupported-profile-photo", {
       flow: "plant-profile",
-      plantId: plant.id,
+      category: "invalid_input",
+      correlationId: createIdentificationCorrelationId(),
       fileType: photoResult.data.type || null,
       fileSize: photoResult.data.size,
     });
@@ -902,11 +911,14 @@ export async function identifyPlantPhotoAction(
   let identifyResult;
 
   try {
-    identifyResult = await identifyPlantWithPlantNet(plantNetConfig, photoResult.data);
+    identifyResult = await identifyPlantWithPlantNet(plantNetConfig, photoResult.data, {
+      flow: "plant-profile",
+    });
   } catch (error) {
     logIdentificationDiagnostic("provider-identification-threw", {
       flow: "plant-profile",
-      plantId: plant.id,
+      category: "client_or_action_unexpected_error",
+      correlationId: createIdentificationCorrelationId(),
       fileType: photoResult.data.type || null,
       fileSize: photoResult.data.size,
       errorMessage: error instanceof Error ? error.message : "unknown provider error",
@@ -920,25 +932,15 @@ export async function identifyPlantPhotoAction(
     };
   }
 
-  if (identifyResult.error || !identifyResult.data) {
-    logIdentificationDiagnostic("provider-identification-failed", {
-      flow: "plant-profile",
-      plantId: plant.id,
-      fileType: photoResult.data.type || null,
-      fileSize: photoResult.data.size,
-      providerMessage: identifyResult.error ?? null,
-    });
-
+  if (identifyResult.status === "failure") {
     return {
       status: "error",
-      message:
-        identifyResult.error ??
-        "Identification is unavailable right now. Your plant details are still editable.",
+      message: identifyResult.error,
       candidates: [],
     };
   }
 
-  if (identifyResult.data.length === 0) {
+  if (identifyResult.status === "no-candidates" || identifyResult.data.length === 0) {
     return {
       status: "no-candidates",
       message:
@@ -974,6 +976,8 @@ export async function identifyInitialPlantPhotoAction(
   if (validationError) {
     logIdentificationDiagnostic("invalid-initial-photo", {
       flow: "add-plant",
+      category: "invalid_input",
+      correlationId: createIdentificationCorrelationId(),
       fileType: file.type || null,
       fileSize: file.size,
     });
@@ -992,6 +996,8 @@ export async function identifyInitialPlantPhotoAction(
   if (!plantNetConfig) {
     logIdentificationDiagnostic("missing-plantnet-config", {
       flow: "add-plant",
+      category: "missing_config",
+      correlationId: createIdentificationCorrelationId(),
       fileType: file.type || null,
       fileSize: file.size,
     });
@@ -1007,10 +1013,14 @@ export async function identifyInitialPlantPhotoAction(
   let identifyResult;
 
   try {
-    identifyResult = await identifyPlantWithPlantNet(plantNetConfig, file);
+    identifyResult = await identifyPlantWithPlantNet(plantNetConfig, file, {
+      flow: "add-plant",
+    });
   } catch (error) {
     logIdentificationDiagnostic("provider-identification-threw", {
       flow: "add-plant",
+      category: "client_or_action_unexpected_error",
+      correlationId: createIdentificationCorrelationId(),
       fileType: file.type || null,
       fileSize: file.size,
       errorMessage: error instanceof Error ? error.message : "unknown provider error",
@@ -1024,24 +1034,15 @@ export async function identifyInitialPlantPhotoAction(
     };
   }
 
-  if (identifyResult.error || !identifyResult.data) {
-    logIdentificationDiagnostic("provider-identification-failed", {
-      flow: "add-plant",
-      fileType: file.type || null,
-      fileSize: file.size,
-      providerMessage: identifyResult.error ?? null,
-    });
-
+  if (identifyResult.status === "failure") {
     return {
       status: "error",
-      message:
-        identifyResult.error ??
-        "Identification is unavailable right now. Your plant details are still editable.",
+      message: identifyResult.error,
       candidates: [],
     };
   }
 
-  if (identifyResult.data.length === 0) {
+  if (identifyResult.status === "no-candidates" || identifyResult.data.length === 0) {
     return {
       status: "no-candidates",
       message:

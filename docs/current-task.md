@@ -19,23 +19,21 @@ Completed campaign archive: [AI Care Setup](campaigns/archived/ai-care-setup.md)
 
 ## Active Slice
 
-Focused mobile/PWA follow-up patch for GitHub issues #1 and #2.
+Pl@ntNet response-edge reliability patch for Add Plant and plant-profile identification.
 
-Status: implemented on `codex/pwa-launch-mobile-ai-focus`; validation in progress. No active campaign.
+Status: implemented on `work`; validation in progress. No active campaign.
 
 Readiness notes:
 
-- GitHub still shows #1 and #2 open; PR #11 was merged into this worktree and addressed the broader setup/reminder polish, but #1 was explicitly deferred and #2 had residual scroll/focus QA gaps.
-- The current code still made installed PWA launches start at `/`, which is reproducibly the public landing path from code inspection; changing the manifest start URL to `/app?source=pwa` is a narrow fix because `/app` already has signed-in dashboard rendering and signed-out middleware/login protection.
-- The current plant setup/identification flow lives in `src/components/plant-form.tsx`, rendered by `src/app/app/plants/new/page.tsx`, with pre-save identification wired through `identifyInitialPlantPhotoAction`.
-- No shared scroll/focus helper or button primitive exists for this flow, so this patch keeps a local helper and narrowly updates the relevant AI/setup actions only.
+- The user-reported crashing wide flower JPEG was not available in this environment, so the exact Pl@ntNet response shape could not be reproduced locally.
+- Code inspection isolated the most likely failure boundary to provider response parsing/candidate normalization and action result handling for optional identification.
+- Existing photo validation already restricts Add Plant photos to supported JPG/PNG inputs before the provider call.
 
 Scope notes:
 
-- Address #1 by starting installed PWA launches at the protected app dashboard route while preserving normal `/` public landing behavior and `/app` signed-out redirect behavior.
-- Address the remaining #2 residual behavior by smoothing/focusing Identify from photo results, Use these names populated name fields, and Use these care basics populated watering/care fields.
-- Keep AI suggestions assistive and editable; no setup redesign, reminder rework, new AI feature, data-model change, or calendar-sync change.
-- Issues #3-#10 may still need repository maintenance cleanup if GitHub state was not updated after the merged comprehensive setup/reminders PR.
+- Keep this as a narrow reliability patch around the Pl@ntNet boundary and shared Add Plant / plant-profile identification actions.
+- Preserve photo-first Add Plant state, manual setup, editable names/care guidance, and plant-profile manual editing paths.
+- Do not redesign Add Plant, change provider, add schema changes, or alter reminders/calendar/care-profile matching.
 
 ## Completed Work
 
@@ -83,6 +81,15 @@ Mobile plant setup + reminders polish patch on `codex/mobile-setup-reminders-pol
 - Kept Google Calendar as a one-way reflection of saved app reminders; no separate calendar-sync behavior was added.
 - Hardened reminder mode UI so after-watering is selectable when a watering interval exists and clearly disabled with fixed-schedule fallback when interval data is missing.
 - Added scoped pressed/loading/disabled/success feedback and result scrolling in setup, photo identification, and reminder panels.
+
+
+Pl@ntNet reliability patch on `work`:
+
+- Hardened the Pl@ntNet adapter into a non-throwing app-owned result contract for success, no-candidates, and typed failures.
+- Added bounded, privacy-safe `[plant-identification]` diagnostics with correlation IDs, flow, category, provider project, HTTP status, image MIME/size, result counts, normalized candidate counts, sanitized exception metadata, and structural payload summaries only.
+- Covered network failures, non-2xx provider responses, non-JSON bodies, primitive or malformed payloads, missing/non-array/null `results`, malformed candidates/species/common names, invalid scores, duplicate grouping, and grouping exceptions without exposing raw provider payloads or secrets.
+- Kept Add Plant and plant-profile identification mapped to calm inline fallback messages while preserving manual setup/editing paths.
+- The user-reported wide flower JPEG was not available in this environment, so reproduction could not confirm the exact payload shape; the patch is evidence-backed defensive coverage around the unsafe provider parsing/normalization boundary.
 
 ## Operational Deployment Notes
 
@@ -181,7 +188,7 @@ Most recent reviewed branch validation before merge:
 
 ## Next Recommended Action
 
-Review the runtime stale-seed hardening patch, apply or verify `supabase/seed_care_profiles.sql` in the QA/preview database, and rerun `node scripts/verify-care-profile-runtime-matches.mjs` with `SUPABASE_SERVICE_ROLE_KEY` available to confirm DB-backed coverage reaches 123 profiles / 411 aliases.
+Review the Pl@ntNet reliability patch in preview with normal centered, wide/ambiguous, cropped, provider-error, and malformed-response cases; apply or verify `supabase/seed_care_profiles.sql` separately if care-profile DB coverage is still stale.
 
 ## Validation Expectations
 
