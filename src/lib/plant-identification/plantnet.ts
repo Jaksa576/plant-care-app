@@ -149,6 +149,7 @@ function noCandidates(input: {
   normalizedCandidateCount?: number | null;
 }): PlantNetIdentifyResult {
   const diagnostic = createDiagnostic({ ...input, category: "provider_unexpected_shape" });
+  logIdentificationDiagnostic(diagnostic);
   return { status: "no-candidates", data: [], diagnostic };
 }
 
