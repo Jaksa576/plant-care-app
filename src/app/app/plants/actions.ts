@@ -2,6 +2,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
+import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { redirect } from "next/navigation";
 
 import { getAuthState } from "@/lib/auth";
@@ -916,6 +917,10 @@ export async function identifyPlantPhotoAction(
       await identifyPlantPhotoActionImpl(plantId, previousState, formData, correlationId),
     );
   } catch (error) {
+    if (isRedirectError(error)) {
+      throw error;
+    }
+
     logUnexpectedIdentificationFailure({
       correlationId,
       flow: "plant-profile",
@@ -997,6 +1002,10 @@ export async function identifyInitialPlantPhotoAction(
       await identifyInitialPlantPhotoActionImpl(previousState, formData, correlationId),
     );
   } catch (error) {
+    if (isRedirectError(error)) {
+      throw error;
+    }
+
     logUnexpectedIdentificationFailure({
       correlationId,
       flow: "add-plant",
