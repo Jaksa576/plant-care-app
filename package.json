@@ -11,7 +11,8 @@
     "validate:care-profiles": "node scripts/validate-care-profiles.mjs",
     "generate:care-profile-seed": "node scripts/generate-care-profile-seed-sql.mjs",
     "typecheck": "tsc --noEmit",
-    "check": "npm run typecheck && npm run lint && npm run build"
+    "check": "npm run typecheck && npm run lint && npm run build",
+    "test": "node scripts/test-identification-safety.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.10.2",

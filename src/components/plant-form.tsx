@@ -6,9 +6,13 @@ import { CameraIcon, DropletIcon, ImageIcon, LeafIcon, RoomIcon } from "@/compon
 import { StatusPill } from "@/components/status-pill";
 import type {
   CareProfilePreview,
-  PlantIdentificationState,
   PreviewCareProfileState,
 } from "@/app/app/plants/actions";
+import {
+  genericIdentificationErrorState,
+  normalizePlantIdentificationState,
+  type PlantIdentificationState,
+} from "@/lib/plant-identification/state";
 import type { PlantIdentificationCandidate } from "@/lib/plant-identification/types";
 import {
   emptyPlantFormState,
@@ -611,18 +615,16 @@ function InitialPhotoIdentificationControls({
   photoError: string | null;
   onAcceptCandidate: (candidate: PlantIdentificationCandidate) => void;
 }) {
-  const [state, identifyFormAction, isPending] = useActionState(
-    identifyAction,
-    emptyIdentificationState,
-  );
+  const [state, setState] = useState<PlantIdentificationState>(emptyIdentificationState);
   const [isIdentifyTransitionPending, startIdentifyTransition] = useTransition();
+  const [isIdentifyActionPending, setIsIdentifyActionPending] = useState(false);
   const [showCandidates, setShowCandidates] = useState(true);
   const [reviewMessage, setReviewMessage] = useState<string | null>(null);
   const [localMessage, setLocalMessage] = useState<string | null>(null);
   const resultRef = useRef<HTMLDivElement | null>(null);
   const [acceptedCandidateKey, setAcceptedCandidateKey] = useState<string | null>(null);
   const hasCandidates = state.candidates.length > 0 && showCandidates;
-  const identifyPending = isPending || isIdentifyTransitionPending;
+  const identifyPending = isIdentifyTransitionPending || isIdentifyActionPending;
 
   useEffect(() => {
     if (state.status === "success" || hasCandidates) {
@@ -648,8 +650,18 @@ function InitialPhotoIdentificationControls({
     const formData = new FormData();
     formData.set("initialPhoto", selectedPhoto, selectedPhoto.name);
     setLocalMessage(null);
+    setIsIdentifyActionPending(true);
     startIdentifyTransition(() => {
-      identifyFormAction(formData);
+      void identifyAction(emptyIdentificationState, formData)
+        .then((result) => {
+          setState(normalizePlantIdentificationState(result));
+        })
+        .catch(() => {
+          setState(genericIdentificationErrorState);
+        })
+        .finally(() => {
+          setIsIdentifyActionPending(false);
+        });
     });
   }
 

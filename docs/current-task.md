@@ -199,3 +199,35 @@ Review the Pl@ntNet reliability patch in preview with normal centered, wide/ambi
 - `npm run lint`.
 - `npm run check`.
 - `.\scripts\validate.ps1` if available.
+
+## Follow-up: Issue #13 / PR #14 Identification Safety Boundary
+
+Status: implemented in this patch; validation completed locally where available.
+
+Root cause / boundary:
+
+- PR #14 is present in the current checked-out history as commit `5786987 Harden PlantNet identification edge cases and add privacy-safe diagnostics (#14)`.
+- The exact user-reported arbitrary-photo crash could not be reproduced in this container because no remote, GitHub metadata, authenticated browser session, provider credentials, or original image fixture are available.
+- Code inspection found remaining escape points after PR #14: full server actions lacked one final action-level catch, Add Plant and plant-profile client dispatch paths did not explicitly absorb rejected action promises, and action output was rendered without defensive normalization.
+
+Patch notes:
+
+- Added a shared identification action-state normalizer that rejects malformed, undefined, or unsafe candidate output into the generic inline error state.
+- Wrapped both Add Plant and saved-plant identification actions with final action-level safety boundaries and privacy-safe `client_or_action_unexpected_error` diagnostics.
+- Updated Add Plant and saved-plant identification clients so rejected action invocations become inline error state while preserving selected photo/form state and keeping retry/manual continuation available.
+- Added focused regression coverage for malformed results, provider failure/no-candidates/success states, client rejection, pending cleanup, preserved photo/form state, and arbitrary non-plant JPG no-candidates handling.
+
+Validation / QA:
+
+- `npm test`: passed.
+- `npm run typecheck`: passed.
+- Full build/preview manual QA still needs a configured environment and remote preview. Required checks remain: normal plant photo, cropped flower, wide/ambiguous flower, arbitrary non-plant photo, forced provider failure, forced action rejection, state preservation, retry, and manual continuation.
+
+Remaining risks:
+
+- Browser-level reproduction and Vercel log capture for the original report remain unconfirmed without the original image/provider environment.
+- Branch push verification cannot run in this container until an `origin` remote is configured.
+
+Next action:
+
+- Push this branch from an environment with the project remote configured, run the repo-standard validation script, and complete Vercel preview manual QA for the listed photo cases.
