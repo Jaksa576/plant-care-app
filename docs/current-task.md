@@ -19,7 +19,7 @@ Completed campaign archive: [AI Care Setup](campaigns/archived/ai-care-setup.md)
 
 ## Active Slice
 
-[Issue #17](https://github.com/Jaksa576/plant-care-app/issues/17) establishes the reminder behavior, Calendar reconciliation, Web Push architecture and implementation sequence. The planning slice is ready for draft owner review. The campaign doc records confirmed source and hosting findings, the Calendar reproduction plan and pending decisions. The slice changes documentation only.
+[Issue #17](https://github.com/Jaksa576/plant-care-app/issues/17) establishes the reminder behavior, Calendar reconciliation, Web Push architecture and implementation sequence. The owner-approved plan is recorded in [Draft PR #24](https://github.com/Jaksa576/plant-care-app/pull/24). The campaign doc tracks verified deployment findings, the Calendar reproduction plan and remaining approval gates. Preview review is blocked by the existing Nunito Sans build failure. The slice changes documentation only.
 
 **Separate release gate:** [Issue #13](https://github.com/Jaksa576/plant-care-app/issues/13) remains open for production photo QA. [PR #14](https://github.com/Jaksa576/plant-care-app/pull/14) and [PR #16](https://github.com/Jaksa576/plant-care-app/pull/16) are merged to main.
 
@@ -81,9 +81,9 @@ Pl@ntNet reliability patch merged in PR #14:
 
 ## Operational Deployment Notes
 
-- The inspected Supabase project lacks the new-plant reminder default column. Verify the target and reconcile the existing preference migration before relying on saved defaults. See the campaign audit.
-- Apply Supabase migration `supabase/migrations/20260518_slice_ai_care_setup_1_care_profiles.sql` in production before relying on database-backed care profile lookup.
-- Apply or confirm `supabase/seed_care_profiles.sql` in production after the migration.
+- The reminder-default migration is applied to the configured Supabase project under `20261128231557_mobile_setup_reminder_default`. Read-only verification confirmed the nullable boolean, no forced default, four retained preference rows and enabled RLS. See the campaign plan for the version discrepancy and migration guidance.
+- The live care-profile tables contain 7 profiles and 16 aliases versus the expected 123 and 411. Track seed reconciliation separately for owner approval.
+- The [PR #24 preview for `45fc7d8`](https://vercel.com/jw88/plant-care-app/13pPhF57eZCRh8HCGygeeWBTJbsQ) failed at the existing Nunito Sans import in `src/app/layout.tsx` under Next.js 16.2.4 Turbopack.
 - Run `npm run validate:care-profiles` before changing care profile fixtures or regenerating seed SQL.
 - Verify production Add/Edit Plant care suggestion flow after deployment, including matched names, no-match basic profile fallback, no-name basic profile fallback, apply/skip, overwrite confirmation, and manual setup.
 
@@ -176,7 +176,7 @@ Most recent reviewed branch validation before merge:
 
 ## Next Recommended Action
 
-Review the #17 Draft PR and record the owner decisions in the campaign plan. Once #17 is approved and merged and the applicable decisions are recorded, [issue #18](https://github.com/Jaksa576/plant-care-app/issues/18) is next. Complete #13 production QA independently. Slice 0 uses targeted documentation, source and read-only hosting checks. The application build was skipped for this docs-only slice.
+Land a separate font build reliability patch using appropriately licensed local Nunito Sans assets and `next/font/local`, preserving the existing design. Refresh PR #24 against the fix and require a passing Vercel preview and manual merge before starting [issue #18](https://github.com/Jaksa576/plant-care-app/issues/18). Complete #13 production QA independently. Slice 0 uses targeted documentation and source checks, read-only database verification and the existing Vercel build logs. The local application build was skipped for this docs-only slice.
 
 ## Issue #13 Production QA
 

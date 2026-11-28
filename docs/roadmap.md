@@ -76,11 +76,12 @@ This document tracks product sequencing and slice status. Stable product directi
 
 ### Active
 
-- Smart Watering Reminders & Mobile Notifications Slice 0 ([#17](https://github.com/Jaksa576/plant-care-app/issues/17)) is in draft review.
+- Smart Watering Reminders & Mobile Notifications Slice 0 ([#17](https://github.com/Jaksa576/plant-care-app/issues/17)) has owner-approved product decisions in [Draft PR #24](https://github.com/Jaksa576/plant-care-app/pull/24). Manual merge awaits a passing Vercel preview.
 
 ### Planned
 
-- Completion-based reminder engine ([#18](https://github.com/Jaksa576/plant-care-app/issues/18)) follows approval and merge of #17. The campaign plan tracks Calendar reconciliation, Web Push, settings and staged release.
+- Land the separate Nunito Sans build fix using appropriately licensed local assets and `next/font/local`, then verify PR #24 in Vercel.
+- Completion-based reminder engine ([#18](https://github.com/Jaksa576/plant-care-app/issues/18)) follows the font fix, passing preview and manual merge of #17. The campaign plan tracks Calendar reconciliation, Web Push, settings and staged release.
 - [Issue #13](https://github.com/Jaksa576/plant-care-app/issues/13) production identification QA remains an independent release gate after merged PRs #14 and #16.
 
 ### Deferred
@@ -257,7 +258,7 @@ Automation can reduce friction after the app has reliable user behavior and care
 
 ## Recommended Implementation Order
 
-1. Review and merge #17 after recording the applicable owner decisions.
+1. Land the font fix, pass Vercel preview and manually merge #17.
 2. Follow the Smart Watering Reminders campaign sequence from #18 through #23.
 3. Later: health support, richer knowledge, smarter automation, and Outlook sync.
 
