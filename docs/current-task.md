@@ -13,27 +13,15 @@
 
 ## Active Campaign
 
-None.
+[Smart Watering Reminders & Mobile Notifications](campaigns/smart-watering-reminders.md).
 
 Completed campaign archive: [AI Care Setup](campaigns/archived/ai-care-setup.md).
 
 ## Active Slice
 
-Pl@ntNet response-edge reliability patch for Add Plant and plant-profile identification.
+[Issue #17](https://github.com/Jaksa576/plant-care-app/issues/17) establishes the reminder behavior, Calendar reconciliation, Web Push architecture and implementation sequence. The owner-approved plan is recorded in [Draft PR #24](https://github.com/Jaksa576/plant-care-app/pull/24). The campaign doc tracks verified deployment findings, the Calendar reproduction plan and remaining approval gates. An earlier Vercel preview failed on Nunito Sans. A later preview built successfully and awaits manual review. The slice changes documentation only.
 
-Status: implemented on `work`; validation in progress. No active campaign.
-
-Readiness notes:
-
-- The user-reported crashing wide flower JPEG was not available in this environment, so the exact Pl@ntNet response shape could not be reproduced locally.
-- Code inspection isolated the most likely failure boundary to provider response parsing/candidate normalization and action result handling for optional identification.
-- Existing photo validation already restricts Add Plant photos to supported JPG/PNG inputs before the provider call.
-
-Scope notes:
-
-- Keep this as a narrow reliability patch around the Pl@ntNet boundary and shared Add Plant / plant-profile identification actions.
-- Preserve photo-first Add Plant state, manual setup, editable names/care guidance, and plant-profile manual editing paths.
-- Do not redesign Add Plant, change provider, add schema changes, or alter reminders/calendar/care-profile matching.
+**Separate release gate:** [Issue #13](https://github.com/Jaksa576/plant-care-app/issues/13) remains open for production photo QA. [PR #14](https://github.com/Jaksa576/plant-care-app/pull/14) and [PR #16](https://github.com/Jaksa576/plant-care-app/pull/16) are merged to main.
 
 ## Completed Work
 
@@ -83,7 +71,7 @@ Mobile plant setup + reminders polish patch on `codex/mobile-setup-reminders-pol
 - Added scoped pressed/loading/disabled/success feedback and result scrolling in setup, photo identification, and reminder panels.
 
 
-Pl@ntNet reliability patch on `work`:
+Pl@ntNet reliability patch merged in PR #14:
 
 - Hardened the Pl@ntNet adapter into a non-throwing app-owned result contract for success, no-candidates, and typed failures.
 - Added bounded, privacy-safe `[plant-identification]` diagnostics with correlation IDs, flow, category, provider project, HTTP status, image MIME/size, result counts, normalized candidate counts, sanitized exception metadata, and structural payload summaries only.
@@ -93,9 +81,9 @@ Pl@ntNet reliability patch on `work`:
 
 ## Operational Deployment Notes
 
-- Apply Supabase migration `supabase/migrations/20260606_mobile_setup_reminder_default.sql` in production before relying on saved new-plant reminder default preferences.
-- Apply Supabase migration `supabase/migrations/20260518_slice_ai_care_setup_1_care_profiles.sql` in production before relying on database-backed care profile lookup.
-- Apply or confirm `supabase/seed_care_profiles.sql` in production after the migration.
+- The reminder-default migration is applied to the configured Supabase project under `20261128231557_mobile_setup_reminder_default`. Read-only verification confirmed the nullable boolean, no forced default, four retained preference rows and enabled RLS. See the campaign plan for the version discrepancy and migration guidance.
+- The live care-profile tables contain 7 profiles and 16 aliases versus the expected 123 and 411. Track seed reconciliation separately for owner approval.
+- The [PR #24 preview for `45fc7d8`](https://vercel.com/jw88/plant-care-app/13pPhF57eZCRh8HCGygeeWBTJbsQ) failed at the existing Nunito Sans import in `src/app/layout.tsx` under Next.js 16.2.4 Turbopack. The [preview for `858172f`](https://vercel.com/jw88/plant-care-app/FVLag7SFia7TXALdBfwLQZP7VE4i) reached Ready with the same app source.
 - Run `npm run validate:care-profiles` before changing care profile fixtures or regenerating seed SQL.
 - Verify production Add/Edit Plant care suggestion flow after deployment, including matched names, no-match basic profile fallback, no-name basic profile fallback, apply/skip, overwrite confirmation, and manual setup.
 
@@ -109,7 +97,7 @@ Mobile photo identification patch validation:
 - `npm run build`: passed via `npm run check` and `.\scripts\validate.ps1`.
 - `npm run check`: passed.
 - `.\scripts\validate.ps1`: passed.
-- `npm test`: no `test` script is defined.
+- No test script was defined at the time of this historical check.
 - Targeted source checks confirmed explicit Add Plant/profile `Choose from library` and `Take a photo` controls, `capture="environment"` only on camera inputs, no duplicate same-name file inputs in the patched forms, and 16 MB Next body/proxy limits.
 
 Final merged `main` validation:
@@ -127,7 +115,7 @@ Care profile library expansion validation on `codex/care-profile-library-expansi
 - `npm run generate:care-profile-seed`: passed and regenerated `supabase/seed_care_profiles.sql`.
 - Second `npm run validate:care-profiles`: passed with the same intentional ambiguity warnings.
 - `.\scripts\validate.ps1`: passed, including `npm run typecheck`, `npm run lint`, and `npm run build`.
-- `npm test`: no `test` script is defined.
+- No test script was defined at the time of this historical check.
 
 Care profile gap-first patch validation on `codex/care-profile-gap-patch`:
 
@@ -136,7 +124,7 @@ Care profile gap-first patch validation on `codex/care-profile-gap-patch`:
 - `npm run generate:care-profile-seed`: passed and regenerated `supabase/seed_care_profiles.sql`.
 - Second `npm run validate:care-profiles`: passed with the same intentional ambiguity warnings.
 - `.\scripts\validate.ps1`: passed, including `npm run typecheck`, `npm run lint`, and `npm run build`.
-- `npm test`: no `test` script is defined.
+- No test script was defined at the time of this historical check.
 
 Care profile QA scientific-name patch validation on `codex/care-profile-qa-scientific-fix`:
 
@@ -145,7 +133,7 @@ Care profile QA scientific-name patch validation on `codex/care-profile-qa-scien
 - `npm run generate:care-profile-seed`: passed and regenerated `supabase/seed_care_profiles.sql`.
 - Second `npm run validate:care-profiles`: passed with the same intentional ambiguity warnings.
 - `.\scripts\validate.ps1`: passed, including `npm run typecheck`, `npm run lint`, and `npm run build`.
-- `npm test`: no `test` script is defined.
+- No test script was defined at the time of this historical check.
 
 Care profile runtime DB verification and stale-seed hardening patch on `codex/care-profile-qa-scientific-fix`:
 
@@ -156,7 +144,7 @@ Care profile runtime DB verification and stale-seed hardening patch on `codex/ca
 - Second `npm run validate:care-profiles`: passed with the same intentional ambiguity warnings.
 - `node scripts/verify-care-profile-runtime-matches.mjs`: passed for the effective runtime source. Observed DB coverage was 0 profiles / 0 aliases with no `SUPABASE_SERVICE_ROLE_KEY` configured, so the direct DB match checks returned no match and the effective runtime source was `validated-fixtures`.
 - `.\scripts\validate.ps1`: passed, including `npm run typecheck`, `npm run lint`, and `npm run build`.
-- `npm test`: no `test` script is defined.
+- No test script was defined at the time of this historical check.
 - Fixture coverage remains 123 profiles / 411 aliases.
 - The configured QA/preview database still needs `supabase/seed_care_profiles.sql` applied or verified with service-role access so authenticated runtime DB coverage reaches 123 profiles / 411 aliases.
 
@@ -188,46 +176,8 @@ Most recent reviewed branch validation before merge:
 
 ## Next Recommended Action
 
-Review the Pl@ntNet reliability patch in preview with normal centered, wide/ambiguous, cropped, provider-error, and malformed-response cases; apply or verify `supabase/seed_care_profiles.sql` separately if care-profile DB coverage is still stale.
+Land a separate font build reliability patch using appropriately licensed local Nunito Sans assets and `next/font/local`, preserving the existing design. Review the current Vercel preview before manually merging PR #24. Require both the planning merge and a verified font fix before starting [issue #18](https://github.com/Jaksa576/plant-care-app/issues/18). Complete #13 production QA independently. Slice 0 uses targeted documentation and source checks, read-only database verification and the existing Vercel build logs. The local application build was skipped for this docs-only slice.
 
-## Validation Expectations
+## Issue #13 Production QA
 
-- `npm run validate:care-profiles`.
-- `npm run typecheck`.
-- `npm test` if present.
-- `npm run build`.
-- `npm run lint`.
-- `npm run check`.
-- `.\scripts\validate.ps1` if available.
-
-## Follow-up: Issue #13 / PR #14 Identification Safety Boundary
-
-Status: implemented in this patch; validation completed locally where available.
-
-Root cause / boundary:
-
-- PR #14 is present in the current checked-out history as commit `5786987 Harden PlantNet identification edge cases and add privacy-safe diagnostics (#14)`.
-- The exact user-reported arbitrary-photo crash could not be reproduced in this container because no remote, GitHub metadata, authenticated browser session, provider credentials, or original image fixture are available.
-- Code inspection found remaining escape points after PR #14: full server actions lacked one final action-level catch, Add Plant and plant-profile client dispatch paths did not explicitly absorb rejected action promises, and action output was rendered without defensive normalization.
-
-Patch notes:
-
-- Added a shared identification action-state normalizer that rejects malformed, undefined, or unsafe candidate output into the generic inline error state.
-- Wrapped both Add Plant and saved-plant identification actions with final action-level safety boundaries and privacy-safe `client_or_action_unexpected_error` diagnostics.
-- Updated Add Plant and saved-plant identification clients so rejected action invocations become inline error state while preserving selected photo/form state and keeping retry/manual continuation available.
-- Added focused regression coverage for malformed results, provider failure/no-candidates/success states, client rejection, pending cleanup, preserved photo/form state, and arbitrary non-plant JPG no-candidates handling.
-
-Validation / QA:
-
-- `npm test`: passed.
-- `npm run typecheck`: passed.
-- Full build/preview manual QA still needs a configured environment and remote preview. Required checks remain: normal plant photo, cropped flower, wide/ambiguous flower, arbitrary non-plant photo, forced provider failure, forced action rejection, state preservation, retry, and manual continuation.
-
-Remaining risks:
-
-- Browser-level reproduction and Vercel log capture for the original report remain unconfirmed without the original image/provider environment.
-- Branch push verification cannot run in this container until an `origin` remote is configured.
-
-Next action:
-
-- Push this branch from an environment with the project remote configured, run the repo-standard validation script, and complete Vercel preview manual QA for the listed photo cases.
+The merged follow-up adds action-level catches, result normalization and client rejection handling with a focused identification test script. Its recorded local validation passed typecheck and the identification tests. The exact crash and provider response remain unverified. Record production results for a normal centered plant, cropped flower, original wide flower if available, arbitrary non-plant JPG, and Add Plant and profile flows. In isolated preview, also force provider and action failures and verify inline handling, state preservation, retry and manual continuation. Keep the issue open pending evidence, including redacted diagnostic correlation if the original failure recurs.
