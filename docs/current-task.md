@@ -19,7 +19,7 @@ Completed campaign archive: [AI Care Setup](campaigns/archived/ai-care-setup.md)
 
 ## Active Slice
 
-[Issue #17](https://github.com/Jaksa576/plant-care-app/issues/17) establishes the reminder behavior, Calendar reconciliation, Web Push architecture and implementation sequence. The owner-approved plan is recorded in [Draft PR #24](https://github.com/Jaksa576/plant-care-app/pull/24). The campaign doc tracks verified deployment findings, the Calendar reproduction plan and remaining approval gates. An earlier Vercel preview failed on Nunito Sans. A later preview built successfully and awaits manual review. The slice changes documentation only.
+The [issue #17](https://github.com/Jaksa576/plant-care-app/issues/17) planning slice merged in [PR #24](https://github.com/Jaksa576/plant-care-app/pull/24). The font reliability follow-up bundles the existing Nunito Sans family and loads it through `next/font/local`. The [campaign plan](campaigns/smart-watering-reminders.md) records the build incident and prerequisite.
 
 **Separate release gate:** [Issue #13](https://github.com/Jaksa576/plant-care-app/issues/13) remains open for production photo QA. [PR #14](https://github.com/Jaksa576/plant-care-app/pull/14) and [PR #16](https://github.com/Jaksa576/plant-care-app/pull/16) are merged to main.
 
@@ -176,7 +176,7 @@ Most recent reviewed branch validation before merge:
 
 ## Next Recommended Action
 
-Land a separate font build reliability patch using appropriately licensed local Nunito Sans assets and `next/font/local`, preserving the existing design. Review the current Vercel preview before manually merging PR #24. Require both the planning merge and a verified font fix before starting [issue #18](https://github.com/Jaksa576/plant-care-app/issues/18). Complete #13 production QA independently. Slice 0 uses targeted documentation and source checks, read-only database verification and the existing Vercel build logs. The local application build was skipped for this docs-only slice.
+Review the font patch in Vercel before manual merge. Compare the landing page, login, and signed-in Today on mobile and desktop for text weight, wrapping, and initial font swap. Check that the font loads from the app origin. Start [issue #18](https://github.com/Jaksa576/plant-care-app/issues/18) only after the font patch has a verified preview and is merged. Complete #13 production QA independently.
 
 ## Issue #13 Production QA
 
