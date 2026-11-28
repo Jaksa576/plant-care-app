@@ -19,7 +19,7 @@ Completed campaign archive: [AI Care Setup](campaigns/archived/ai-care-setup.md)
 
 ## Active Slice
 
-[Issue #17](https://github.com/Jaksa576/plant-care-app/issues/17) establishes the reminder behavior, Calendar reconciliation, Web Push architecture and implementation sequence. The owner-approved plan is recorded in [Draft PR #24](https://github.com/Jaksa576/plant-care-app/pull/24). The campaign doc tracks verified deployment findings, the Calendar reproduction plan and remaining approval gates. Preview review is blocked by the existing Nunito Sans build failure. The slice changes documentation only.
+[Issue #17](https://github.com/Jaksa576/plant-care-app/issues/17) establishes the reminder behavior, Calendar reconciliation, Web Push architecture and implementation sequence. The owner-approved plan is recorded in [Draft PR #24](https://github.com/Jaksa576/plant-care-app/pull/24). The campaign doc tracks verified deployment findings, the Calendar reproduction plan and remaining approval gates. An earlier Vercel preview failed on Nunito Sans. A later preview built successfully and awaits manual review. The slice changes documentation only.
 
 **Separate release gate:** [Issue #13](https://github.com/Jaksa576/plant-care-app/issues/13) remains open for production photo QA. [PR #14](https://github.com/Jaksa576/plant-care-app/pull/14) and [PR #16](https://github.com/Jaksa576/plant-care-app/pull/16) are merged to main.
 
@@ -83,7 +83,7 @@ Pl@ntNet reliability patch merged in PR #14:
 
 - The reminder-default migration is applied to the configured Supabase project under `20261128231557_mobile_setup_reminder_default`. Read-only verification confirmed the nullable boolean, no forced default, four retained preference rows and enabled RLS. See the campaign plan for the version discrepancy and migration guidance.
 - The live care-profile tables contain 7 profiles and 16 aliases versus the expected 123 and 411. Track seed reconciliation separately for owner approval.
-- The [PR #24 preview for `45fc7d8`](https://vercel.com/jw88/plant-care-app/13pPhF57eZCRh8HCGygeeWBTJbsQ) failed at the existing Nunito Sans import in `src/app/layout.tsx` under Next.js 16.2.4 Turbopack.
+- The [PR #24 preview for `45fc7d8`](https://vercel.com/jw88/plant-care-app/13pPhF57eZCRh8HCGygeeWBTJbsQ) failed at the existing Nunito Sans import in `src/app/layout.tsx` under Next.js 16.2.4 Turbopack. The [preview for `858172f`](https://vercel.com/jw88/plant-care-app/FVLag7SFia7TXALdBfwLQZP7VE4i) reached Ready with the same app source.
 - Run `npm run validate:care-profiles` before changing care profile fixtures or regenerating seed SQL.
 - Verify production Add/Edit Plant care suggestion flow after deployment, including matched names, no-match basic profile fallback, no-name basic profile fallback, apply/skip, overwrite confirmation, and manual setup.
 
@@ -176,7 +176,7 @@ Most recent reviewed branch validation before merge:
 
 ## Next Recommended Action
 
-Land a separate font build reliability patch using appropriately licensed local Nunito Sans assets and `next/font/local`, preserving the existing design. Refresh PR #24 against the fix and require a passing Vercel preview and manual merge before starting [issue #18](https://github.com/Jaksa576/plant-care-app/issues/18). Complete #13 production QA independently. Slice 0 uses targeted documentation and source checks, read-only database verification and the existing Vercel build logs. The local application build was skipped for this docs-only slice.
+Land a separate font build reliability patch using appropriately licensed local Nunito Sans assets and `next/font/local`, preserving the existing design. Review the current Vercel preview before manually merging PR #24. Require both the planning merge and a verified font fix before starting [issue #18](https://github.com/Jaksa576/plant-care-app/issues/18). Complete #13 production QA independently. Slice 0 uses targeted documentation and source checks, read-only database verification and the existing Vercel build logs. The local application build was skipped for this docs-only slice.
 
 ## Issue #13 Production QA
 
