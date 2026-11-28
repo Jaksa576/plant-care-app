@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes implemented technical shape and architectural boundaries. Product direction lives in [Product](product.md).
+This document describes implemented technical shape and architectural boundaries. Product direction lives in [Product](product.md). Proposed reminder changes and their approval gates live in the [Smart Watering Reminders campaign plan](campaigns/smart-watering-reminders.md).
 
 ## Stack
 
@@ -206,7 +206,7 @@ Watering events are implemented in `watering_events`:
 
 The mark-watered action inserts a watering event for an active plant owned by the signed-in user. Latest watering state is derived from the newest event for the plant. Next watering display is derived from the latest watering event plus the plant's user-entered watering interval. Missing intervals still allow watering to be recorded, but no next date is claimed.
 
-Watering date display uses simple local-day semantics in app helpers: due today is the current local calendar day, overdue is before today, and upcoming is after today.
+Watering date helpers use the runtime local calendar day. There is no account-level timezone in the implemented date model.
 
 The dashboard and plant-profile top watering card reuse the same reminder-aware date helpers. If a plant has an enabled watering reminder with `next_reminder_date`, that date drives profile next-watering status plus dashboard overdue, due today, and upcoming grouping. If no enabled reminder date exists, both surfaces fall back to the latest watering event plus the plant's editable watering interval. Recently watered always comes from watering events. Upcoming and recently watered sections use a conservative 7-day window. Plant-level watering history reads the same event model newest first, so last-watered, dashboard state, and history all derive from one source.
 
@@ -268,9 +268,9 @@ Reminder-to-event linkage lives in `google_calendar_event_links`:
 - `calendar_id`
 - sync status/error/timestamp metadata
 
-The app creates or updates one upcoming all-day Google Calendar event per active watering reminder. The event title uses `Water [plant label]`, and the description says it was created from Plant Care and that Plant Care remains the source of truth. Recurring Google events, bidirectional sync, Outlook sync, and non-watering calendar events are not implemented.
+The request-time sync path attempts to create or update an all-day Google Calendar event for an enabled reminder with a saved date. It has no durable retry or connect-time reconciliation. The manifest and icons support installed launch, and the app has no service worker or scheduled push delivery. The event title uses `Water [plant label]`, and the description says it was created from Plant Care and that Plant Care remains the source of truth. Recurring Google events, bidirectional sync, Outlook sync, and non-watering calendar events are not implemented.
 
-If Google sync fails, the Plant Care reminder remains saved and authoritative. Disconnecting Google preserves app reminders, stops future sync, and attempts to delete known app-managed Google Calendar events. If provider cleanup fails, the app still disconnects and reports a recoverable cleanup warning.
+If Google sync fails, the Plant Care reminder remains saved and authoritative. Disconnecting Google preserves app reminders, stops future sync, and attempts to delete known app-managed Google Calendar events. If provider cleanup fails, the app still attempts local disconnect and may report that events need manual cleanup.
 
 Plant detail keeps plant-level reminder editing and shows compact Google Calendar connection status inside the watering reminder panel: `Google Calendar: connected` or `Google Calendar: not connected`, `Managed in Settings`, and a link to manage the integration in Settings. Detailed Google Calendar connection and sync management remains in Settings; plant detail does not own Google Calendar connect/disconnect setup.
 

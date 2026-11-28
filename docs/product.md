@@ -11,7 +11,7 @@ Plant Care App helps people keep houseplants alive with a calm, low-friction wat
 3. Store editable care basics.
 4. Track watering.
 5. Show a clear care dashboard.
-6. Sync reminders later, after the in-app reminder model is stable.
+6. Offer optional reminders that follow the app-owned watering schedule.
 
 ## V1 Goal
 
@@ -28,7 +28,7 @@ Help a signed-in user build a personal plant collection, understand when each pl
 - Plant photo support.
 - AI-assisted identification with user review, uncertainty, edit, reject, and manual override paths.
 - Internal reminder model before external calendar sync.
-- Google Calendar sync after in-app reminders are stable.
+- Optional Google Calendar mirroring and mobile notifications with independent controls. Recording watering remains available without either channel.
 
 ## Non-Goals
 
