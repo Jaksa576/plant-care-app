@@ -40,9 +40,17 @@ Before and after adoption, exact catalog and synthetic application-row digests m
 
 ## Production runbook for separate approval
 
+### Write quiescence
+
+Before the window, the owner and operator must agree on a reversible traffic and job pause using existing operational controls. Record each writer, its pause control, who can restore it, and how the pause will be verified. Include every app origin or deployment pointing at this Supabase project, direct Supabase API and Storage writers (including existing sessions and signed upload URLs), background and integration jobs, and manual database or migration work. Keep the repair operator's approved ledger access and the read-only evidence connection available.
+
+At the start of the window, block write-capable app traffic at its ingress, pause the other identified writers, and allow in-flight requests and transactions to drain. Verify restrictions for both the app and direct access paths and confirm there are no outstanding writer jobs or transactions using the available control status and observation signals. Record the controls, evidence, and time quiescence was confirmed. Abort before repair if any writer cannot be paused or the pause cannot be verified. An app ingress block leaves direct Supabase access paths to be verified separately.
+
+Keep the verified pause through preflight, repair, and the final read-only evidence capture, including any approved compensation. If a writer resumes or the pause becomes uncertain after repair starts, stop and capture read-only evidence for the owner. Keep the controls in place pending a reviewed recovery decision. The owner restores traffic and jobs after signing off on the outcome.
+
 ### Preflight
 
-1. Record the reviewed merged SHA, owner approval, operator, target project reference, and repair window. Pause concurrent schema and migration work. Confirm the official Database Backups dashboard has an accessible recovery point plus a tested restore path and named recovery owner. Record the recovery point and expected impact of restore on writes since that point. Database backups cover Storage metadata. Confirm the owner has a recovery plan for object bytes separately. Abort if the database recovery point, access, or restore path is unverified. Do not export private data for this repair. [Supabase Database Backups](https://supabase.com/docs/guides/platform/backups)
+1. Record the reviewed merged SHA, owner approval, operator, target project reference, repair window, and latest permitted repair start time. Confirm the official Database Backups dashboard has an accessible recovery point plus a tested restore path and named recovery owner. Record the recovery point and expected impact of restore on writes since that point. Database backups cover Storage metadata. Confirm the owner has a recovery plan for object bytes separately. Abort if the database recovery point, access, or restore path is unverified. Do not export private data for this repair. [Supabase Database Backups](https://supabase.com/docs/guides/platform/backups)
 2. From the reviewed repository root, set up a clean CLI workspace that contains only the canonical files. Use CLI 2.98.2 for the exact flags below. Handle passwords via the approved credential mechanism and keep connection details out of logs and Git. Before linking, verify the CLI account can see the intended project in the dashboard. Verify the read-only PostgreSQL connection identifies the same project (check the direct host or the project-qualified pooler username). Confirm the linked project reference before every repair.
 
 ```powershell
@@ -68,7 +76,9 @@ if ((Get-Content -Raw -LiteralPath (Join-Path $repairRoot 'supabase/.temp/projec
 & $cli migration list --linked --workdir $repairRoot
 ```
 
-3. Configure PostgreSQL client service `plant-care-production-readonly` for the previously verified target using read-only credentials and TLS. The following also sets read-only mode per transaction. Capture only the catalog digest, aggregate data evidence, and ledger summaries. Verify the two expected ledger rows, zero legacy-location or seed mismatches, and the expected catalog digest. If only legitimate app data counts changed since the audit, record the new counts and use them as the comparison baseline. If a schema, seed, assignment, version, or ledger digest differs, abort and have the owner review new evidence before any marking.
+3. Configure PostgreSQL client service `plant-care-production-readonly` for the previously verified target using read-only credentials and TLS. The following also sets read-only mode per transaction. Finish setup and backup verification before collecting evidence. Once quiescence is verified, run this block immediately before repair and timestamp the catalog digest, ledger summaries, and aggregate data evidence. Verify the two expected ledger rows, zero legacy-location or seed mismatches, and the expected catalog digest. Use these fresh aggregate values as the baseline for this window. The historical counts above are reference values from the earlier audit. If a schema, seed, assignment, version, or ledger digest differs, abort and have the owner review new evidence before any marking.
+
+Proceed directly after reviewing the evidence, within the approved window and by the recorded repair start deadline. The evidence applies only to this project, reviewed SHA, exact nine versions, and uninterrupted verified pause. If execution is interrupted or delayed, the deadline or window expires, the target or inputs change, or the pause is lost or uncertain, stop before any write. Reconfirm the approvals and quiescence, and collect fresh evidence before proceeding.
 
 ```powershell
 $env:PGSERVICE = 'plant-care-production-readonly'
@@ -107,7 +117,7 @@ Expected catalog output is `cee5485c113eef0096cdf7ed91bbda95|529`. Expected ledg
 
 ### Approved execution and verification
 
-After the window, recovery prerequisites, evidence, and exact version set have been approved, run the ledger-only repair. CLI logs saying `applied` describe a ledger entry. This command does not run the historical DDL or data statements. Recheck the linked project before the command. Never run a non-dry-run `db push` against the existing baseline. [Supabase CLI migration repair](https://supabase.com/docs/reference/cli/supabase-migration-repair) · [Supabase deployment guide](https://supabase.com/docs/guides/deployment/database-migrations)
+Run the ledger-only repair during the approved window once the recovery prerequisites, fresh evidence, and exact version set have been approved. CLI logs saying `applied` describe a ledger entry. This command does not run the historical DDL or data statements. Recheck the linked project before the command. Never run a non-dry-run `db push` against the existing baseline. [Supabase CLI migration repair](https://supabase.com/docs/reference/cli/supabase-migration-repair) · [Supabase deployment guide](https://supabase.com/docs/guides/deployment/database-migrations)
 
 ```powershell
 $missing = @(
@@ -133,7 +143,7 @@ if (($actualVersions -join ',') -ne ($expectedVersions -join ',') -or
 }
 ```
 
-Require exactly 11 aligned entries, the original two rows unchanged, an empty dry run, unchanged catalog, and unchanged data evidence from the maintenance window. Confirm expected app read paths with the approved owner account and record redacted evidence. The repair is complete only after those checks are reviewed.
+Require exactly 11 aligned entries, the original two rows unchanged, an empty dry run, unchanged catalog, and matching before/after aggregate results collected under the same verified pause. Any aggregate discrepancy requires investigation with the owner before sign-off. Production checks compare counts and targeted assertions. Equal results can miss individual row edits or offsetting changes and provide less coverage than the exact synthetic application-row digests used in the isolated rehearsal. Record the redacted evidence, obtain owner sign-off, restore traffic and jobs, then confirm expected app read paths with the approved owner account.
 
 ### Abort and compensation
 
@@ -151,4 +161,4 @@ $catalogCheck | psql -XqAt -v ON_ERROR_STOP=1
 node scripts/migrations/preflight-data.mjs | psql -XqAt -v ON_ERROR_STOP=1
 ```
 
-Verify the original two row digests, catalog and aggregate evidence before closing compensation. If something outside the approved ledger set changed, or the catalog or data evidence shows unexpected changes, stop and escalate to the owner and backup operator. Any database restore is a separate owner-approved operation.
+Verify the original two row digests, catalog, and aggregate evidence under the verified pause before closing compensation. If the pause was interrupted, record that limitation and have the owner review the new evidence before certifying recovery. If something outside the approved ledger set changed, or the catalog or data evidence shows unexpected changes, stop and escalate to the owner and backup operator. Any database restore is a separate owner-approved operation.
