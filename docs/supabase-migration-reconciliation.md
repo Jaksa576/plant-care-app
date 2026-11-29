@@ -1,12 +1,12 @@
 # Supabase migration baseline and reconciliation
 
-[Issue #26](https://github.com/Jaksa576/plant-care-app/issues/26) defines a fresh baseline and a ledger-only adoption path for the existing Plant Care App database. The owner approved the one-time repair described below. Production verification is pending. [Issue #18](https://github.com/Jaksa576/plant-care-app/issues/18) stays blocked until this baseline is merged and the production repair is verified, or the owner approves an equivalent verified baseline.
+[Issue #26](https://github.com/Jaksa576/plant-care-app/issues/26) defines a fresh baseline and a ledger-only adoption path for the existing Plant Care App database. The baseline merged in PR #27. Production reconciliation was verified on 2026-11-29, satisfying the migration prerequisite for [issue #18](https://github.com/Jaksa576/plant-care-app/issues/18).
 
 ## Canonical order and audit
 
 The original files are in [the audited main snapshot](https://github.com/Jaksa576/plant-care-app/tree/e6cd40029b7f2c06a6b713c77097a4eff5bb9b71/supabase/migrations). SQL content is unchanged. The old version is the portion before the first underscore, so the room files both had version `20260512`. The nine unrecorded schema effects below were verified by comparison with the fresh local baseline. Keep both rows already in the production ledger.
 
-| Historical filename | Canonical version | Verified effect and live ledger status |
+| Historical filename | Canonical version | Verified effect and ledger status before repair |
 | --- | --- | --- |
 | `20260426_slice_2_1_plants.sql` | `20260426` | pgcrypto, plants and ownership, timestamp trigger, constraints and indexes. Recorded. |
 | `20260503_slice_3_1_watering_events.sql` | `20260503000000` | Event timestamp, foreign keys, indexes and owner policies. Unrecorded. |
@@ -37,6 +37,14 @@ npm test
 On 2026-11-29, the complete rehearsal passed on local Supabase Postgres 17.6.1.106. An empty project with managed Auth and Storage applied all 11 versions. A second project applied the historical SQL once during fixture setup, including the room backfill on preexisting synthetic plants. It then started adoption with the same two ledger versions as production and added exactly the other nine using `migration repair`. Compensation returned the ledger to two rows while preserving both original row digests, and re-adoption returned it to 11. The post-adoption dry runs had no pending migrations. The disposable `20261129171046` probe was the only pending migration when added, applied successfully, and left the dry run empty again.
 
 Before and after adoption, exact catalog and synthetic application-row digests matched across four plants, three rooms, four watering events, four reminders, two preferences, two Calendar connections, three links, two photo objects, seven starter profiles and 16 aliases. Fixtures included false and null defaults, enabled and disabled reminders, both modes, saved date/time, separate owners, and a timezone-bearing timestamp. Transactional checks under both authenticated subjects exercised same-owner access, blocked cross-owner reads and writes, rejected duplicate or invalid reminders, exercised the room archive RPC, and checked all four Storage RLS operations on object metadata. Storage tests ran against Postgres roles and policies. They did not transfer files or call the production app.
+
+## Production reconciliation result
+
+On 2026-11-29 from 12:49 to 12:50 p.m. Pacific time, the operator verified authenticated CLI access and linked project `fucpkqemmtoelmkdevhx`. The production baseline came from merged SHA `b515ad374ea19aa5042b7c82175c6cf994ed98d5`. The immediate read-only preflight found zero competing schema or migration sessions or locks, verified both original ledger digests, and passed all four historical assertions. Supabase CLI `2.98.2` marked the nine versions listed below as applied.
+
+- The CLI listed all 11 canonical versions aligned. The linked migration dry run reported `Remote database is up to date.`
+- Both original ledger rows retained their exact digests. Before and after, the catalog fingerprint was `cee5485c113eef0096cdf7ed91bbda95|529`, the four historical mismatch counters were zero, and all recorded application aggregate counts matched.
+- The production HTTP smoke test found the landing page and sign-in form at HTTP 200. The signed-out `/app` request redirected to `/login` with HTTP 307.
 
 ## Production runbook for #26
 
