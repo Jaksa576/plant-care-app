@@ -80,8 +80,8 @@ This document tracks product sequencing and slice status. Stable product directi
 
 ### Planned
 
-- Verify the bundled Nunito Sans patch in Vercel and merge it before #18.
-- Completion-based reminder engine ([#18](https://github.com/Jaksa576/plant-care-app/issues/18)) follows the verified font fix and manual merge of #17. The campaign plan tracks Calendar reconciliation, Web Push, settings and staged release.
+- The Nunito Sans fix passed the Vercel check and merged in [PR #25](https://github.com/Jaksa576/plant-care-app/pull/25).
+- [Supabase migration reconciliation (#26)](https://github.com/Jaksa576/plant-care-app/issues/26) has a rehearsed [migration baseline](supabase-migration-reconciliation.md). Merge it and verify separately approved production reconciliation, or obtain owner approval for an equivalent verified baseline, before the [completion-based reminder engine (#18)](https://github.com/Jaksa576/plant-care-app/issues/18). The campaign tracks Calendar reconciliation, Web Push, settings and staged release.
 - [Issue #13](https://github.com/Jaksa576/plant-care-app/issues/13) production identification QA remains an independent release gate after merged PRs #14 and #16.
 
 ### Deferred
@@ -258,7 +258,7 @@ Automation can reduce friction after the app has reliable user behavior and care
 
 ## Recommended Implementation Order
 
-1. Verify the bundled Nunito Sans patch in Vercel and merge it before #18.
+1. Review and merge #26, then verify separately approved production reconciliation or an owner-approved equivalent baseline.
 2. Follow the Smart Watering Reminders campaign sequence from #18 through #23.
 3. Later: health support, richer knowledge, smarter automation, and Outlook sync.
 
