@@ -57,4 +57,7 @@ Help a signed-in user build a personal plant collection, understand when each pl
 - Users can recover from empty, loading, and error states without confusion.
 - Route protection and RLS preserve user-owned data boundaries.
 - Photos and AI reduce setup friction without blocking or overriding manual control.
+- The app keeps an open reminder due until watering, snooze, or an explicit schedule change. Recurring reminders restart from the recorded local watering day plus the editable interval. One-time reminders complete when watered on or after their original due date.
+- Turning off a reminder preserves the saved date for review. Interval-based care guidance can still appear with reminders off.
+- Users explicitly confirm their account timezone in Settings. Confirmation and later changes preserve saved due dates and recorded watering dates.
 - Calendar sync follows the app-owned reminder model instead of defining it.

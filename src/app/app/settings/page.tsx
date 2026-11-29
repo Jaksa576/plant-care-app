@@ -1,5 +1,6 @@
 import {
   archiveRoomAction,
+  confirmWateringTimezoneAction,
   createRoomAction,
   renameRoomAction,
   updateReminderDefaultPreferenceAction,
@@ -7,6 +8,7 @@ import {
 import { disconnectGoogleCalendarAction } from "@/app/app/integrations/google-calendar/actions";
 import { AppShell } from "@/components/app-shell";
 import { GoogleCalendarSettingsPanel } from "@/components/google-calendar-settings-panel";
+import { WateringTimezoneForm } from "@/components/watering-timezone-form";
 import {
   BellIcon,
   CameraIcon,
@@ -340,6 +342,10 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
                   Save reminder default
                 </button>
               </form>
+              <WateringTimezoneForm
+                timezone={preferencesResult.data?.watering_timezone ?? null}
+                action={confirmWateringTimezoneAction}
+              />
             </div>
           </div>
         </section>

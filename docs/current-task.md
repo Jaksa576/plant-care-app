@@ -19,7 +19,9 @@ Completed campaign archive: [AI Care Setup](campaigns/archived/ai-care-setup.md)
 
 ## Active Slice
 
-The [#17 planning slice](https://github.com/Jaksa576/plant-care-app/issues/17) and the local Nunito Sans fix merged in [PR #24](https://github.com/Jaksa576/plant-care-app/pull/24) and [PR #25](https://github.com/Jaksa576/plant-care-app/pull/25). The [#26 Supabase migration baseline](https://github.com/Jaksa576/plant-care-app/issues/26) passed fresh and representative legacy rehearsals and merged in [PR #27](https://github.com/Jaksa576/plant-care-app/pull/27). The owner-approved repair was verified in production with all 11 versions aligned, both original ledger rows preserved, and no pending migrations. This satisfies the migration prerequisite for [issue #18](https://github.com/Jaksa576/plant-care-app/issues/18).
+The [#17 planning slice](https://github.com/Jaksa576/plant-care-app/issues/17) and the local Nunito Sans fix merged in [PR #24](https://github.com/Jaksa576/plant-care-app/pull/24) and [PR #25](https://github.com/Jaksa576/plant-care-app/pull/25). The [#26 Supabase migration baseline](https://github.com/Jaksa576/plant-care-app/issues/26) passed fresh and representative legacy rehearsals and merged in [PR #27](https://github.com/Jaksa576/plant-care-app/pull/27). [#26](https://github.com/Jaksa576/plant-care-app/issues/26) is closed. [PR #28](https://github.com/Jaksa576/plant-care-app/pull/28) merged the verified production reconciliation. A focused read-only check for [#18](https://github.com/Jaksa576/plant-care-app/issues/18) matched all 11 canonical versions, both original ledger digests, and catalog fingerprint `cee5485c113eef0096cdf7ed91bbda95` with 529 entries.
+
+[Issue #18](https://github.com/Jaksa576/plant-care-app/issues/18) is in implementation review. The branch implements atomic watering and occurrence transitions, explicit account timezone confirmation, and shared Today and profile urgency. Local validation passed typecheck, lint, the production build, and `npm test`. Supabase validation covered the fresh 12-migration chain, the populated upgrade from the reconciled 11-entry baseline, real concurrent transactions, and authenticated REST signup, reminder save, watering and replay. Production remains on the #26 baseline pending separate owner approval.
 
 **Separate release gate:** [Issue #13](https://github.com/Jaksa576/plant-care-app/issues/13) remains open for production photo QA. [PR #14](https://github.com/Jaksa576/plant-care-app/pull/14) and [PR #16](https://github.com/Jaksa576/plant-care-app/pull/16) are merged to main.
 
@@ -178,7 +180,7 @@ Most recent reviewed branch validation before merge:
 
 ## Next Recommended Action
 
-Review and manually merge [PR #28](https://github.com/Jaksa576/plant-care-app/pull/28) and close #26. [The production ledger repair](supabase-migration-reconciliation.md) satisfies the migration prerequisite for #18. Complete #13 production photo QA independently.
+Review #18 on an isolated Supabase preview with the additive migration applied and synthetic accounts. Verify mobile Water now and snooze, desktop schedule replacement and timezone confirmation, and a dedicated Google test Calendar if configured. Obtain separate owner approval for the production migration. After #18 acceptance, proceed with [#19](https://github.com/Jaksa576/plant-care-app/issues/19). Complete #13 production photo QA independently.
 
 ## Issue #13 Production QA
 

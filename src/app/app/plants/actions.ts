@@ -44,23 +44,22 @@ import {
   PLANT_PHOTO_ALLOWED_TYPES,
   PLANT_PHOTO_BUCKET,
 } from "@/lib/plants/photos";
-import { emptyPlantFormState, type PlantFormState } from "@/lib/plants/types";
 import {
-  addReminderDaysToDateValue,
-  getDerivedNextReminderDate,
-  getTodayDateInputValue,
-} from "@/lib/reminders/schedule";
-import {
-  getWateringReminderForPlant,
-  updateWateringReminderAfterWatered,
-  upsertWateringReminderForPlant,
-} from "@/lib/reminders/data";
+  emptyPlantFormState,
+  type PlantFormState,
+  type PlantRecord,
+  type WateringReminderRecord,
+} from "@/lib/plants/types";
+import { changeWateringReminderForPlant, getWateringReminderForPlant } from "@/lib/reminders/data";
 import {
   createPlantRoomForUser,
   getPlantRoomForUser,
 } from "@/lib/rooms/data";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { createWateringEventForPlant } from "@/lib/watering/data";
+import { getUserAppPreferencesForUser } from "@/lib/user-preferences/data";
+import { recordPlantWatering, type WateringTransition } from "@/lib/watering/data";
+import { calendarDate, formatCalendarDate, isCalendarDate } from "@/lib/watering/dates";
+import { getEffectiveReminderDate } from "@/lib/watering/schedule";
 
 export type PlantPhotoState = {
   status: "idle" | "success" | "error";
@@ -425,6 +424,7 @@ type SetupReminderInput = {
 function parseSetupReminderFromForm(
   formData: FormData,
   parsed: ReturnType<typeof parsePlantFormData> & { success: true },
+  today: string,
 ): { reminder: SetupReminderInput | null; error: string | null } {
   const enabledValue = formData.get("setupReminderEnabled");
 
@@ -437,11 +437,11 @@ function parseSetupReminderFromForm(
   const dateValue = formData.get("setupReminderDate");
   const nextReminderDate = typeof dateValue === "string" ? dateValue.trim() : "";
 
-  if (!nextReminderDate) {
+  if (!isCalendarDate(nextReminderDate)) {
     return { reminder: null, error: "Choose a next reminder date or turn reminders off." };
   }
 
-  if (nextReminderDate < getTodayDateInputValue()) {
+  if (nextReminderDate < today) {
     return { reminder: null, error: "Choose today or a future date for the reminder." };
   }
 
@@ -508,15 +508,21 @@ export async function createPlantAction(
     }
   }
 
-  const setupReminder = parseSetupReminderFromForm(formData, parsed);
-
+  const { supabase, user } = await getSignedInPlantContext();
+  const preferences = formData.get("setupReminderEnabled") === "on"
+    ? await getUserAppPreferencesForUser(supabase, user.id)
+    : null;
+  if (preferences?.error) {
+    return createPlantFormErrorState(parsed.values, "Could not load your watering timezone. Please retry.");
+  }
+  const timezone = preferences?.data?.watering_timezone ?? null;
+  const today = calendarDate(new Date(), timezone);
+  const setupReminder = parseSetupReminderFromForm(formData, parsed, today);
   if (setupReminder.error) {
     return createPlantFormErrorState(parsed.values, setupReminder.error, {
       wateringIntervalDays: setupReminder.error,
     });
   }
-
-  const { supabase, user } = await getSignedInPlantContext();
   const roomResult = await resolvePlantRoomFromForm(supabase, user.id, parsed);
 
   if (roomResult.error) {
@@ -538,14 +544,14 @@ export async function createPlantAction(
   }
 
   if (setupReminder.reminder) {
-    const reminderResult = await upsertWateringReminderForPlant(supabase, user.id, result.data.id, {
-      enabled: true,
-      reminder_mode: setupReminder.reminder.reminderMode,
-      next_reminder_date: setupReminder.reminder.nextReminderDate,
-    });
-
+    const reminderResult = await changeWateringReminderForPlant(
+      supabase, result.data.id, "save", null, today, timezone, {
+        mode: setupReminder.reminder.reminderMode,
+        dueDate: setupReminder.reminder.nextReminderDate,
+      },
+    );
     if (reminderResult.data) {
-      await syncWateringReminderToGoogleCalendar(supabase, user.id, result.data, reminderResult.data);
+      await updateCommittedCalendarReminder(supabase, user.id, result.data, reminderResult.data);
     }
   }
 
@@ -598,8 +604,13 @@ export async function updatePlantAction(
     );
   }
 
-  revalidatePath("/app");
-  revalidatePath(`/app/plants/${plantId}`);
+  if (!result.data.watering_interval_days) {
+    const reminder = await getWateringReminderForPlant(supabase, user.id, plantId);
+    if (reminder.data?.enabled && reminder.data.reminder_mode === "after_watering") {
+      await updateCommittedCalendarReminder(supabase, user.id, result.data, reminder.data);
+    }
+  }
+  revalidateWateringViews(plantId);
   redirect(`/app/plants/${plantId}?updated=1`);
 }
 
@@ -610,67 +621,95 @@ export async function archivePlantAction(
   const { supabase, user } = await getSignedInPlantContext();
   const result = await archivePlantForUser(supabase, user.id, plantId);
 
-  if (result.error) {
+  if (result.error || !result.data) {
     redirect(errorRedirectPath ?? `/app/plants/${plantId}/edit?archiveError=1`);
   }
 
+  const reminder = await getWateringReminderForPlant(supabase, user.id, plantId);
+  const calendarMessage = reminder.data
+    ? await updateCommittedCalendarReminder(supabase, user.id, result.data, reminder.data)
+    : "";
+  revalidateWateringViews(plantId);
+  redirect(`/app?archived=1${calendarMessage ? "&calendarWarning=1" : ""}`);
+}
+
+function revalidateWateringViews(plantId: string) {
   revalidatePath("/app");
+  revalidatePath("/app/plants");
   revalidatePath(`/app/plants/${plantId}`);
-  redirect("/app?archived=1");
+}
+
+async function updateCommittedCalendarReminder(
+  supabase: SupabaseClient,
+  userId: string,
+  plant: PlantRecord,
+  reminder: WateringReminderRecord,
+) {
+  try {
+    const result = getEffectiveReminderDate(plant, reminder)
+      ? await syncWateringReminderToGoogleCalendar(supabase, userId, plant, reminder)
+      : await removeWateringReminderFromGoogleCalendar(supabase, userId, reminder.id);
+    return result.status === "error" ? " Google Calendar could not be updated." : "";
+  } catch {
+    return " Google Calendar could not be updated.";
+  }
+}
+
+function committedWateringMessage(transition: WateringTransition) {
+  switch (transition.kind) {
+    case "advanced":
+      return transition.next_date
+        ? `Watering recorded. Next reminder: ${formatCalendarDate(transition.next_date)}.`
+        : "Watering recorded. The recurring reminder advanced.";
+    case "kept_one_time":
+      return "Watering recorded. Your one-time reminder is still scheduled.";
+    case "completed_one_time":
+      return "Watering recorded. One-time reminder completed.";
+    case "needs_interval":
+      return "Watering recorded. Add a care interval to resume recurring reminders.";
+    default:
+      return "Watering recorded.";
+  }
 }
 
 export async function markWateredAction(
   plantId: string,
+  expectedOccurrence: string | null,
+  initialRequestId: string,
   previousState: MarkWateredState,
 ): Promise<MarkWateredState> {
-  void previousState;
   const { supabase, user } = await getSignedInPlantContext();
-  const plantResult = await getPlantForUser(supabase, user.id, plantId);
-
-  if (plantResult.error || !plantResult.data || plantResult.data.archived_at) {
-    return {
-      status: "error",
-      message: "Could not record watering. Please try again.",
-    };
+  const instant = new Date();
+  const preferences = await getUserAppPreferencesForUser(supabase, user.id);
+  if (preferences.error) {
+    return { status: "error", message: "Could not load your watering timezone. Please retry.", requestId: previousState.requestId };
   }
-
-  const result = await createWateringEventForPlant(supabase, user.id, plantId);
-
+  const timezone = preferences.data?.watering_timezone ?? null;
+  const result = await recordPlantWatering(
+    supabase, plantId, previousState.requestId ?? initialRequestId, expectedOccurrence,
+    instant, calendarDate(instant, timezone), timezone,
+  );
   if (result.error || !result.data) {
-    return {
-      status: "error",
-      message: result.error ?? "Could not record watering. Please try again.",
-    };
+    return { status: "error", message: result.error, requestId: previousState.requestId };
   }
 
-  const nextReminderDate = getDerivedNextReminderDate(plantResult.data, result.data);
-
-  if (nextReminderDate) {
-    const reminderUpdateResult = await updateWateringReminderAfterWatered(
-      supabase,
-      user.id,
-      plantId,
-      nextReminderDate,
-    );
-
-    if (reminderUpdateResult.data) {
-      await syncWateringReminderToGoogleCalendar(
-        supabase,
-        user.id,
-        plantResult.data,
-        reminderUpdateResult.data,
-      );
+  const transition = result.data;
+  let calendarMessage = "";
+  if (!transition.replayed && transition.revision !== null) {
+    const [plant, reminder] = await Promise.all([
+      getPlantForUser(supabase, user.id, plantId),
+      getWateringReminderForPlant(supabase, user.id, plantId),
+    ]);
+    if (plant.data && reminder.data?.revision === transition.revision) {
+      calendarMessage = await updateCommittedCalendarReminder(supabase, user.id, plant.data, reminder.data);
     }
   }
 
-  revalidatePath("/app");
-  revalidatePath(`/app/plants/${plantId}`);
-
+  revalidateWateringViews(plantId);
   return {
     status: "success",
-    message: plantResult.data.watering_interval_days
-      ? "Watering recorded. Next watering updated from today."
-      : "Watering recorded. Add an interval later to see a next date.",
+    message: committedWateringMessage(transition) + calendarMessage,
+    requestId: crypto.randomUUID(),
   };
 }
 
@@ -1226,168 +1265,73 @@ export async function applyCareSuggestionAction(
   };
 }
 
+async function commitReminderChange(
+  plantId: string,
+  revision: number | null,
+  operation: "save" | "disable" | "snooze",
+  input?: { mode?: WateringReminderRecord["reminder_mode"]; dueDate?: string; snoozeDays?: number },
+): Promise<WateringReminderState> {
+  const { supabase, user } = await getSignedInPlantContext();
+  const preferences = await getUserAppPreferencesForUser(supabase, user.id);
+  if (preferences.error) {
+    return { status: "error", message: "Could not load your watering timezone. Please retry." };
+  }
+  const timezone = preferences.data?.watering_timezone ?? null;
+  const result = await changeWateringReminderForPlant(
+    supabase, plantId, operation, revision, calendarDate(new Date(), timezone), timezone, input,
+  );
+  if (result.error || !result.data) {
+    return { status: "error", message: result.error };
+  }
+
+  const [plant, currentReminder] = await Promise.all([
+    getPlantForUser(supabase, user.id, plantId),
+    getWateringReminderForPlant(supabase, user.id, plantId),
+  ]);
+  const calendarMessage = plant.data && currentReminder.data?.revision === result.data.revision
+    ? await updateCommittedCalendarReminder(supabase, user.id, plant.data, currentReminder.data)
+    : "";
+  revalidateWateringViews(plantId);
+  const message = operation === "save" ? "Watering reminder saved."
+    : operation === "disable" ? "Watering reminder turned off."
+    : result.data.next_reminder_date
+      ? `Snoozed until ${formatCalendarDate(result.data.next_reminder_date, true)}.`
+      : "Watering reminder snoozed.";
+  return { status: "success", message: message + calendarMessage };
+}
+
 export async function saveWateringReminderAction(
   plantId: string,
+  revision: number | null,
   previousState: WateringReminderState,
   formData: FormData,
 ): Promise<WateringReminderState> {
   void previousState;
-  const { supabase, user } = await getSignedInPlantContext();
-  const plantResult = await getPlantForUser(supabase, user.id, plantId);
-  const plant = plantResult.data;
-
-  if (plantResult.error || !plant || plant.archived_at) {
-    return {
-      status: "error",
-      message: "Could not save this reminder. Please refresh and try again.",
-    };
+  const date = formData.get("nextReminderDate");
+  const mode = formData.get("reminderMode");
+  if (typeof date !== "string" || !isCalendarDate(date) || (mode !== "fixed_schedule" && mode !== "after_watering")) {
+    return { status: "error", message: "Choose a reminder date and mode." };
   }
-
-  const dateValue = formData.get("nextReminderDate");
-  const modeValue = formData.get("reminderMode");
-  const nextReminderDate = typeof dateValue === "string" ? dateValue.trim() : "";
-  const reminderMode =
-    modeValue === "fixed_schedule" ? "fixed_schedule" : "after_watering";
-
-  if (!nextReminderDate) {
-    return {
-      status: "error",
-      message: "Choose a next reminder date before turning this on.",
-    };
-  }
-
-  if (nextReminderDate < getTodayDateInputValue()) {
-    return {
-      status: "error",
-      message: "Choose today or a future date for the next reminder.",
-    };
-  }
-
-  if (reminderMode === "after_watering" && !plant.watering_interval_days) {
-    return {
-      status: "error",
-      message: "Add a watering interval before using reminders that recalculate after watering.",
-    };
-  }
-
-  const result = await upsertWateringReminderForPlant(supabase, user.id, plant.id, {
-    enabled: true,
-    reminder_mode: reminderMode,
-    next_reminder_date: nextReminderDate,
-  });
-
-  if (result.error || !result.data) {
-    return {
-      status: "error",
-      message: result.error ?? "Could not save this reminder right now.",
-    };
-  }
-
-  await syncWateringReminderToGoogleCalendar(supabase, user.id, plant, result.data);
-
-  revalidatePath("/app");
-  revalidatePath(`/app/plants/${plant.id}`);
-
-  return {
-    status: "success",
-    message: "Watering reminder saved in Plant Care.",
-  };
+  return commitReminderChange(plantId, revision, "save", { dueDate: date, mode });
 }
 
 export async function disableWateringReminderAction(
   plantId: string,
-  previousState: WateringReminderState,
+  revision: number | null,
 ): Promise<WateringReminderState> {
-  void previousState;
-  const { supabase, user } = await getSignedInPlantContext();
-  const plantResult = await getPlantForUser(supabase, user.id, plantId);
-  const plant = plantResult.data;
-
-  if (plantResult.error || !plant || plant.archived_at) {
-    return {
-      status: "error",
-      message: "Could not pause this reminder. Please refresh and try again.",
-    };
-  }
-
-  const reminderResult = await getWateringReminderForPlant(supabase, user.id, plant.id);
-  const result = await upsertWateringReminderForPlant(supabase, user.id, plant.id, {
-    enabled: false,
-    reminder_mode: reminderResult.data?.reminder_mode ?? "after_watering",
-    next_reminder_date: null,
-  });
-
-  if (result.error || !result.data) {
-    return {
-      status: "error",
-      message: result.error ?? "Could not pause this reminder right now.",
-    };
-  }
-
-  await removeWateringReminderFromGoogleCalendar(supabase, user.id, result.data.id);
-
-  revalidatePath("/app");
-  revalidatePath(`/app/plants/${plant.id}`);
-
-  return {
-    status: "success",
-    message: "Watering reminder paused. Your plant details and watering history are unchanged.",
-  };
+  return commitReminderChange(plantId, revision, "disable");
 }
 
 export async function snoozeWateringReminderAction(
   plantId: string,
+  revision: number | null,
   previousState: WateringReminderState,
   formData: FormData,
 ): Promise<WateringReminderState> {
   void previousState;
-  const { supabase, user } = await getSignedInPlantContext();
-  const plantResult = await getPlantForUser(supabase, user.id, plantId);
-  const plant = plantResult.data;
-
-  if (plantResult.error || !plant || plant.archived_at) {
-    return {
-      status: "error",
-      message: "Could not snooze this reminder. Please refresh and try again.",
-    };
+  const days = formData.get("snoozeDays");
+  if (days !== "1" && days !== "3") {
+    return { status: "error", message: "Choose a 1-day or 3-day snooze." };
   }
-
-  const reminderResult = await getWateringReminderForPlant(supabase, user.id, plant.id);
-  const reminder = reminderResult.data;
-  const snoozeValue = formData.get("snoozeDays");
-  const snoozeDays = snoozeValue === "3" ? 3 : 1;
-
-  if (!reminder?.enabled || !reminder.next_reminder_date) {
-    return {
-      status: "error",
-      message: "Turn on this reminder before snoozing it.",
-    };
-  }
-
-  const nextReminderDate = addReminderDaysToDateValue(
-    reminder.next_reminder_date,
-    snoozeDays,
-  );
-  const result = await upsertWateringReminderForPlant(supabase, user.id, plant.id, {
-    enabled: true,
-    reminder_mode: reminder.reminder_mode,
-    next_reminder_date: nextReminderDate,
-  });
-
-  if (result.error || !result.data) {
-    return {
-      status: "error",
-      message: result.error ?? "Could not snooze this reminder right now.",
-    };
-  }
-
-  await syncWateringReminderToGoogleCalendar(supabase, user.id, plant, result.data);
-
-  revalidatePath("/app");
-  revalidatePath(`/app/plants/${plant.id}`);
-
-  return {
-    status: "success",
-    message: `Snoozed until ${nextReminderDate}.`,
-  };
+  return commitReminderChange(plantId, revision, "snooze", { snoozeDays: Number(days) });
 }

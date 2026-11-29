@@ -18,6 +18,7 @@ import {
 } from "@/lib/google-calendar/google";
 import { getPlantPrimaryLabel } from "@/lib/plants/presenters";
 import type { PlantRecord, WateringReminderRecord } from "@/lib/plants/types";
+import { getEffectiveReminderDate } from "@/lib/watering/schedule";
 
 type CalendarSyncClient = SupabaseClient;
 
@@ -131,7 +132,8 @@ export async function syncWateringReminderToGoogleCalendar(
     };
   }
 
-  if (!reminder?.enabled || !reminder.next_reminder_date) {
+  const reminderDate = getEffectiveReminderDate(plant, reminder);
+  if (!reminder || !reminderDate) {
     return {
       status: "not_ready",
       message: "Turn on a Plant Care watering reminder with a next date before syncing.",
@@ -160,7 +162,7 @@ export async function syncWateringReminderToGoogleCalendar(
     eventId: existingLink?.google_event_id,
     title: `Water ${getPlantPrimaryLabel(plant)}`,
     description: getEventDescription(),
-    date: reminder.next_reminder_date,
+    date: reminderDate,
   };
   const eventResult = existingLink
     ? await updateGoogleCalendarEvent(accessTokenResult.accessToken, calendarId, eventInput)

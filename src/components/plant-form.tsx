@@ -21,6 +21,7 @@ import {
 } from "@/lib/plants/types";
 import { getPlantPhotoValidationError, PLANT_PHOTO_MAX_MB } from "@/lib/plants/photos";
 import type { PlantRoomRecord } from "@/lib/rooms/types";
+import { addCalendarDays } from "@/lib/watering/dates";
 
 type PlantFormProps = {
   action: (state: PlantFormState, formData: FormData) => Promise<PlantFormState>;
@@ -38,6 +39,7 @@ type PlantFormProps = {
   previewCareProfileAction?: (formData: FormData) => Promise<PreviewCareProfileState>;
   showReminderSetup?: boolean;
   defaultReminderEnabled?: boolean;
+  reminderToday?: string;
   calendarConnected?: boolean;
 };
 
@@ -400,7 +402,7 @@ function SetupReminderChoice({
                 className="mt-1"
               />
               <span>
-                <span className="block font-semibold">Fixed date</span>
+                <span className="block font-semibold">One-time reminder</span>
                 <span className="text-[color:var(--muted)]">Next: {nextDate}.</span>
               </span>
             </label>
@@ -496,20 +498,9 @@ function getNicknameSuggestion(candidate: PlantIdentificationCandidate) {
   return cleanedScientificName.split(" ")[0] ?? "";
 }
 
-function getDateInputDaysFromToday(days: number) {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return date.toISOString().slice(0, 10);
-}
-
-function getReminderDateFromInterval(intervalDays: string) {
+function getReminderDateFromInterval(today: string, intervalDays: string) {
   const parsed = Number.parseInt(intervalDays, 10);
-
-  if (Number.isInteger(parsed) && parsed > 0) {
-    return getDateInputDaysFromToday(parsed);
-  }
-
-  return getDateInputDaysFromToday(1);
+  return addCalendarDays(today, Number.isInteger(parsed) && parsed > 0 ? parsed : 1);
 }
 
 function scrollAndFocusSection(
@@ -818,6 +809,7 @@ export function PlantForm({
   previewCareProfileAction,
   showReminderSetup = false,
   defaultReminderEnabled = false,
+  reminderToday,
   calendarConnected = false,
 }: PlantFormProps) {
   const startingState = {
@@ -877,7 +869,7 @@ export function PlantForm({
       : null;
   const hasEnteredPlantName = Boolean(values.commonName.trim() || values.scientificName.trim());
   const hasWateringInterval = Boolean(values.wateringIntervalDays.trim());
-  const setupReminderDate = getReminderDateFromInterval(values.wateringIntervalDays);
+  const setupReminderDate = reminderToday ? getReminderDateFromInterval(reminderToday, values.wateringIntervalDays) : "";
   const effectiveSetupReminderMode =
     !hasWateringInterval && setupReminderMode === "after_watering"
       ? "fixed_schedule"
@@ -1496,7 +1488,7 @@ export function PlantForm({
                 label="Reminder"
                 value={
                   setupReminderEnabled
-                    ? `${effectiveSetupReminderMode === "after_watering" ? "After watering" : "Fixed date"} · ${setupReminderDate}`
+                    ? `${effectiveSetupReminderMode === "after_watering" ? "After watering" : "One-time reminder"} · ${setupReminderDate}`
                     : "Off"
                 }
               />

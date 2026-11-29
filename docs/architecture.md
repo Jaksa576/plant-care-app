@@ -88,6 +88,7 @@ Per-user setup state is implemented in `user_app_preferences`:
 - optional `onboarding_completed_at`
 - optional `setup_checklist_dismissed_at`
 - optional `default_new_plant_reminders_enabled`
+- optional `watering_timezone`, an IANA timezone confirmed in Settings
 - `created_at`
 - `updated_at`
 
@@ -196,47 +197,25 @@ Rooms can be created from Settings, inline Add Plant, or optional onboarding roo
 
 ### Care Events
 
-Watering events are implemented in `watering_events`:
+Watering events retain their original `watered_at` timestamp. New rows record `watered_on` using the confirmed account IANA timezone or, for unconfirmed accounts, the server runtime's legacy local calendar. Older events keep a null recorded date and display from their timestamp in the active calendar context. Confirming or changing a timezone leaves stored due dates, timestamps and recorded local dates intact. The Settings form proposes the device zone and persists it after confirmation.
 
-- `id`
-- `plant_id`
-- `user_id`
-- `watered_at`
-- `created_at`
-
-The mark-watered action inserts a watering event for an active plant owned by the signed-in user. Latest watering state is derived from the newest event for the plant. Next watering display is derived from the latest watering event plus the plant's user-entered watering interval. Missing intervals still allow watering to be recorded, but no next date is claimed.
-
-Watering date helpers use the runtime local calendar day. There is no account-level timezone in the implemented date model.
-
-The dashboard and plant-profile top watering card reuse the same reminder-aware date helpers. If a plant has an enabled watering reminder with `next_reminder_date`, that date drives profile next-watering status plus dashboard overdue, due today, and upcoming grouping. If no enabled reminder date exists, both surfaces fall back to the latest watering event plus the plant's editable watering interval. Recently watered always comes from watering events. Upcoming and recently watered sections use a conservative 7-day window. Plant-level watering history reads the same event model newest first, so last-watered, dashboard state, and history all derive from one source.
+The dashboard, Plants list and profile derive due and overdue status with the same date-only helpers. The active reminder's effective date drives urgency. Without an active reminder date, the latest recorded watering and the plant's editable interval can supply care guidance. Upcoming and recently watered sections use a seven-day window.
 
 ### Reminders
 
-Watering reminders are implemented in `watering_reminders`:
+The app keeps one `watering_reminders` row per owner, plant and reminder type. Its stable `id` continues to link Google Calendar. The separate `occurrence_id` and `original_due_date` identify the current occurrence, `next_reminder_date` is its effective date, and `occurrence_completed_at` records resolution when the row has no replacement. `revision` fences stale schedule mutations.
 
-- `id`
-- `user_id`
-- `plant_id`
-- `reminder_type`, constrained to `watering`
-- `reminder_mode`, constrained to `after_watering` or `fixed_schedule`
-- `enabled`
-- optional `next_reminder_date`
-- optional `reminder_time`
-- `created_at`
-- `updated_at`
+- Recurring (`after_watering`) watering opens the next occurrence from the recorded local date plus the interval. It resolves early, due, overdue and snoozed occurrences. Interval-only edits preserve the open date. Missing intervals hold eligibility and preserve saved dates for review.
+- One-time (`fixed_schedule`) watering preserves the occurrence before its original due date and completes it on or after that date, including during a snooze. Explicitly saving a new date or mode can open another occurrence.
+- Snooze adds one or three days to the latest of today, original due date and effective date. It retains the occurrence ID and updates only the effective date. Disable retains the saved date and requires review on re-enable. Archive removes delivery eligibility.
+- In-app interval guidance carries no external eligibility. A future scheduled push also requires a confirmed timezone, an effective date reached in that timezone, and the separate device and consent gates planned in later slices.
 
-Reminders are app-owned and work without Google Calendar. The profile panel shows the next reminder date in plain language and avoids notification delivery claims. Users can turn a watering reminder on with a chosen date and turn it off without changing plant details or watering history. Fixed schedule reminders require only a next reminder date; after-watering reminders require a watering interval because they recalculate from watering history.
+`record_plant_watering` and `change_watering_reminder` are authenticated security-invoker functions. They derive the owner from `auth.uid()`, keep RLS in force and lock the owned active plant row before reading or updating the reminder. Interval and archive updates share that row lock. One transaction records watering with its local date and applicable transition. An owner-scoped unique request identifier returns the stored event and outcome on retry. A distinct stale watering submission records its own history and leaves a newer occurrence intact. Schedule edits and snoozes reject stale revisions. Calendar calls run after commit and can fail independently.
 
-Reminder modes are watering-specific:
+Migration `20261129215119` extends the reconciled ledger without editing historical SQL. It backfills active dated reminders with a new occurrence ID and copies the current saved date into the original date. It preserves disabled records, timestamps, reminder IDs and times, modes, Calendar links and preference values. No historical timezone or snooze is inferred. Route the new app to a migrated database. Previous app writes bypass the new transition contract, so coordinate the app rollout and production migration with the owner.
 
-- `after_watering`: next reminder is based on the latest watering date plus the plant's user-entered watering interval.
-- `fixed_schedule`: next reminder follows the saved date; watering early records care but does not reset the reminder date.
+Local validation uses two disposable Supabase databases. Push the complete sequence to a fresh one. For the legacy case, push the first 11 migrations, seed [watering-reminder-fixtures.sql](../scripts/migrations/watering-reminder-fixtures.sql) through local Docker `psql`, push the additive migration and pipe [test-watering-reminder-occurrences.sql](../scripts/migrations/test-watering-reminder-occurrences.sql) through the same connection with `ON_ERROR_STOP=1`. Run `node scripts/migrations/test-watering-reminder-concurrency.mjs <container-name>` to verify duplicate and distinct requests using simultaneous authenticated transactions. The repo's `npm test` covers the shared calendar and dashboard calculations.
 
-When a signed-in user marks a plant watered, the action still creates a watering event first. If an enabled `after_watering` reminder exists and the plant has a watering interval, the app updates `next_reminder_date` from the new watering event plus the interval. Fixed schedule reminders are not reset by early watering.
-
-Snooze actions move the current `next_reminder_date` later by a small number of days without changing plant care basics or watering interval. Reminder mode changes, snoozes, and mark-watered reminder updates ask Google Calendar sync to mirror the app reminder when a Google connection exists.
-
-The dashboard and plant profile read watering reminders scoped to the signed-in user. Enabled reminders with a next date are treated as the active schedule for their plant, so fixed schedule reminders remain visible after watering and after-watering reminders update visible urgency after mark-watered recalculates the reminder date.
 
 ### Calendar Linkage
 
@@ -268,7 +247,7 @@ Reminder-to-event linkage lives in `google_calendar_event_links`:
 - `calendar_id`
 - sync status/error/timestamp metadata
 
-The request-time sync path attempts to create or update an all-day Google Calendar event for an enabled reminder with a saved date. It has no durable retry or connect-time reconciliation. The manifest and icons support installed launch, and the app has no service worker or scheduled push delivery. The event title uses `Water [plant label]`, and the description says it was created from Plant Care and that Plant Care remains the source of truth. Recurring Google events, bidirectional sync, Outlook sync, and non-watering calendar events are not implemented.
+The request-time sync path attempts to create or update an all-day Google Calendar event at the effective date of an eligible occurrence. Explicit disable, archive and occurrence completion can remove the owned linked event. It has no durable retry or connect-time reconciliation. The manifest and icons support installed launch, and the app has no service worker or scheduled push delivery. The event title uses `Water [plant label]`, and the description says it was created from Plant Care and that Plant Care remains the source of truth. Recurring Google events, bidirectional sync, Outlook sync, and non-watering calendar events are not implemented.
 
 If Google sync fails, the Plant Care reminder remains saved and authoritative. Disconnecting Google preserves app reminders, stops future sync, and attempts to delete known app-managed Google Calendar events. If provider cleanup fails, the app still attempts local disconnect and may report that events need manual cleanup.
 
