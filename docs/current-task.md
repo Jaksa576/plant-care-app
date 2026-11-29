@@ -19,7 +19,7 @@ Completed campaign archive: [AI Care Setup](campaigns/archived/ai-care-setup.md)
 
 ## Active Slice
 
-The [issue #17](https://github.com/Jaksa576/plant-care-app/issues/17) planning slice merged in [PR #24](https://github.com/Jaksa576/plant-care-app/pull/24). The font reliability follow-up bundles the existing Nunito Sans family and loads it through `next/font/local`. The [campaign plan](campaigns/smart-watering-reminders.md) records the build incident and prerequisite.
+The [#17 planning slice](https://github.com/Jaksa576/plant-care-app/issues/17) and the local Nunito Sans fix merged in [PR #24](https://github.com/Jaksa576/plant-care-app/pull/24) and [PR #25](https://github.com/Jaksa576/plant-care-app/pull/25). The [#26 Supabase migration baseline](https://github.com/Jaksa576/plant-care-app/issues/26) passed fresh and representative legacy rehearsals and is ready for review. [Issue #18](https://github.com/Jaksa576/plant-care-app/issues/18) remains blocked pending the baseline merge and separately approved, verified production reconciliation or an owner-approved equivalent.
 
 **Separate release gate:** [Issue #13](https://github.com/Jaksa576/plant-care-app/issues/13) remains open for production photo QA. [PR #14](https://github.com/Jaksa576/plant-care-app/pull/14) and [PR #16](https://github.com/Jaksa576/plant-care-app/pull/16) are merged to main.
 
@@ -81,13 +81,15 @@ Pl@ntNet reliability patch merged in PR #14:
 
 ## Operational Deployment Notes
 
-- The reminder-default migration is applied to the configured Supabase project under `20261128231557_mobile_setup_reminder_default`. Read-only verification confirmed the nullable boolean, no forced default, four retained preference rows and enabled RLS. See the campaign plan for the version discrepancy and migration guidance.
+- The reminder-default migration is applied to the configured Supabase project under `20261128231557_mobile_setup_reminder_default`. Read-only verification confirmed the nullable boolean, no forced default, four retained preference rows and enabled RLS. The canonical filename uses this recorded version. See the [migration audit and runbook](supabase-migration-reconciliation.md) for the nine verified effects with missing ledger rows and the production approval gate.
 - The live care-profile tables contain 7 profiles and 16 aliases versus the expected 123 and 411. Track seed reconciliation separately for owner approval.
 - The [PR #24 preview for `45fc7d8`](https://vercel.com/jw88/plant-care-app/13pPhF57eZCRh8HCGygeeWBTJbsQ) failed at the existing Nunito Sans import in `src/app/layout.tsx` under Next.js 16.2.4 Turbopack. The [preview for `858172f`](https://vercel.com/jw88/plant-care-app/FVLag7SFia7TXALdBfwLQZP7VE4i) reached Ready with the same app source.
 - Run `npm run validate:care-profiles` before changing care profile fixtures or regenerating seed SQL.
 - Verify production Add/Edit Plant care suggestion flow after deployment, including matched names, no-match basic profile fallback, no-name basic profile fallback, apply/skip, overwrite confirmation, and manual setup.
 
 ## Validation Results
+
+- #26 passed the fresh and legacy database rehearsals, ownership and Storage policy tests, ledger compensation, and future migration check. The [migration baseline](supabase-migration-reconciliation.md) records the comparison, fixture scope, and repeatable commands.
 
 Mobile photo identification patch validation:
 
@@ -176,7 +178,7 @@ Most recent reviewed branch validation before merge:
 
 ## Next Recommended Action
 
-Review the font patch in Vercel before manual merge. Compare the landing page, login, and signed-in Today on mobile and desktop for text weight, wrapping, and initial font swap. Check that the font loads from the app origin. Start [issue #18](https://github.com/Jaksa576/plant-care-app/issues/18) only after the font patch has a verified preview and is merged. Complete #13 production QA independently.
+Review the #26 Draft PR and Vercel preview before manual merge. Confirm backup and restore readiness, then obtain separate owner approval for the [production runbook](supabase-migration-reconciliation.md). Start #18 only after the verified reconciliation or an owner-approved equivalent. Complete #13 production photo QA independently.
 
 ## Issue #13 Production QA
 

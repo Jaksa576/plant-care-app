@@ -315,7 +315,7 @@ The UI displays up to three names-only suggestions with match percentages, label
 
 ## Implementation Guidance
 
-- Prefer additive, migration-safe schema changes.
+- Prefer additive, migration-safe schema changes. Use unique migration versions and run the migration guard in `npm test`. The [Supabase migration baseline](supabase-migration-reconciliation.md) defines the fresh install sequence and the approved-review path for adopting the existing schema.
 - Keep slices small and reviewable.
 - Keep auth/session concerns separate from plant-domain changes where practical.
 - Preserve route protection and RLS together.
