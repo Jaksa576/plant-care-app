@@ -1,12 +1,19 @@
 import type { Metadata } from "next";
-import { Nunito_Sans } from "next/font/google";
+import localFont from "next/font/local";
 
 import "./globals.css";
 
-const nunitoSans = Nunito_Sans({
-  subsets: ["latin"],
+const nunitoSans = localFont({
+  src: [
+    { path: "./fonts/nunito-sans.woff2", weight: "400" },
+    { path: "./fonts/nunito-sans.woff2", weight: "500" },
+    { path: "./fonts/nunito-sans.woff2", weight: "600" },
+    { path: "./fonts/nunito-sans.woff2", weight: "700" },
+  ],
+  style: "normal",
+  display: "swap",
+  adjustFontFallback: "Arial",
   variable: "--font-body",
-  weight: ["400", "500", "600", "700"],
 });
 
 export const metadata: Metadata = {
