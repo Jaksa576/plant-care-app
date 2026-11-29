@@ -19,7 +19,7 @@ Completed campaign archive: [AI Care Setup](campaigns/archived/ai-care-setup.md)
 
 ## Active Slice
 
-The [#17 planning slice](https://github.com/Jaksa576/plant-care-app/issues/17) and the local Nunito Sans fix merged in [PR #24](https://github.com/Jaksa576/plant-care-app/pull/24) and [PR #25](https://github.com/Jaksa576/plant-care-app/pull/25). The [#26 Supabase migration baseline](https://github.com/Jaksa576/plant-care-app/issues/26) passed fresh and representative legacy rehearsals and is ready for review. [Issue #18](https://github.com/Jaksa576/plant-care-app/issues/18) remains blocked pending the baseline merge and separately approved, verified production reconciliation or an owner-approved equivalent.
+The [#17 planning slice](https://github.com/Jaksa576/plant-care-app/issues/17) and the local Nunito Sans fix merged in [PR #24](https://github.com/Jaksa576/plant-care-app/pull/24) and [PR #25](https://github.com/Jaksa576/plant-care-app/pull/25). The [#26 Supabase migration baseline](https://github.com/Jaksa576/plant-care-app/issues/26) passed fresh and representative legacy rehearsals and merged in [PR #27](https://github.com/Jaksa576/plant-care-app/pull/27). [Issue #18](https://github.com/Jaksa576/plant-care-app/issues/18) remains blocked pending verification of the owner-approved production ledger repair.
 
 **Separate release gate:** [Issue #13](https://github.com/Jaksa576/plant-care-app/issues/13) remains open for production photo QA. [PR #14](https://github.com/Jaksa576/plant-care-app/pull/14) and [PR #16](https://github.com/Jaksa576/plant-care-app/pull/16) are merged to main.
 
@@ -178,7 +178,7 @@ Most recent reviewed branch validation before merge:
 
 ## Next Recommended Action
 
-Review the #26 Draft PR and Vercel preview before manual merge. Confirm backup and restore readiness, then obtain separate owner approval for the [production runbook](supabase-migration-reconciliation.md). Start #18 only after the verified reconciliation or an owner-approved equivalent. Complete #13 production photo QA independently.
+Finish and verify the owner-approved [#26 production ledger repair](supabase-migration-reconciliation.md) before starting #18. Complete #13 production photo QA independently.
 
 ## Issue #13 Production QA
 

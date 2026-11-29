@@ -1,6 +1,6 @@
 # Supabase migration baseline and reconciliation
 
-[Issue #26](https://github.com/Jaksa576/plant-care-app/issues/26) defines a fresh baseline and a ledger-only adoption path for the existing Plant Care App database. The production migration ledger remains sparse until an owner approves and verifies the repair. [Issue #18](https://github.com/Jaksa576/plant-care-app/issues/18) stays blocked until this baseline is merged and the production repair is verified, or the owner approves an equivalent verified baseline.
+[Issue #26](https://github.com/Jaksa576/plant-care-app/issues/26) defines a fresh baseline and a ledger-only adoption path for the existing Plant Care App database. The owner approved the one-time repair described below. Production verification is pending. [Issue #18](https://github.com/Jaksa576/plant-care-app/issues/18) stays blocked until this baseline is merged and the production repair is verified, or the owner approves an equivalent verified baseline.
 
 ## Canonical order and audit
 
@@ -38,19 +38,17 @@ On 2026-11-29, the complete rehearsal passed on local Supabase Postgres 17.6.1.1
 
 Before and after adoption, exact catalog and synthetic application-row digests matched across four plants, three rooms, four watering events, four reminders, two preferences, two Calendar connections, three links, two photo objects, seven starter profiles and 16 aliases. Fixtures included false and null defaults, enabled and disabled reminders, both modes, saved date/time, separate owners, and a timezone-bearing timestamp. Transactional checks under both authenticated subjects exercised same-owner access, blocked cross-owner reads and writes, rejected duplicate or invalid reminders, exercised the room archive RPC, and checked all four Storage RLS operations on object metadata. Storage tests ran against Postgres roles and policies. They did not transfer files or call the production app.
 
-## Production runbook for separate approval
+## Production runbook for #26
 
-### Write quiescence
+### Owner approval and operating window
 
-Before the window, the owner and operator must agree on a reversible traffic and job pause using existing operational controls. Record each writer, its pause control, who can restore it, and how the pause will be verified. Include every app origin or deployment pointing at this Supabase project, direct Supabase API and Storage writers (including existing sessions and signed upload URLs), background and integration jobs, and manual database or migration work. Keep the repair operator's approved ledger access and the read-only evidence connection available.
+On 2026-11-29, the owner explicitly accepted the risk of potential production data loss and waived the backup/restore prerequisite and full application write quiescence for this one-time, nine-entry ledger-only repair on project `fucpkqemmtoelmkdevhx`. Routine application, API, Storage, and integration traffic can continue. The waiver applies to #26 only. Keep RLS and production configuration in place and do not export private data.
 
-At the start of the window, block write-capable app traffic at its ingress, pause the other identified writers, and allow in-flight requests and transactions to drain. Verify restrictions for both the app and direct access paths and confirm there are no outstanding writer jobs or transactions using the available control status and observation signals. Record the controls, evidence, and time quiescence was confirmed. Abort before repair if any writer cannot be paused or the pause cannot be verified. An app ingress block leaves direct Supabase access paths to be verified separately.
-
-Keep the verified pause through preflight, repair, and the final read-only evidence capture, including any approved compensation. If a writer resumes or the pause becomes uncertain after repair starts, stop and capture read-only evidence for the owner. Keep the controls in place pending a reviewed recovery decision. The owner restores traffic and jobs after signing off on the outcome.
+Coordinate with the owner so no other schema or migration operations run from preflight through final verification, including any compensation. Check for competing sessions and relevant database locks immediately before repair. Stop if competing activity is detected or expected. A database activity snapshot only covers that instant, so keep the agreed exclusion in effect for the whole operation.
 
 ### Preflight
 
-1. Record the reviewed merged SHA, owner approval, operator, target project reference, repair window, and latest permitted repair start time. Confirm the official Database Backups dashboard has an accessible recovery point plus a tested restore path and named recovery owner. Record the recovery point and expected impact of restore on writes since that point. Database backups cover Storage metadata. Confirm the owner has a recovery plan for object bytes separately. Abort if the database recovery point, access, or restore path is unverified. Do not export private data for this repair. [Supabase Database Backups](https://supabase.com/docs/guides/platform/backups)
+1. Record the reviewed merged SHA, owner approval, operator, target project reference, and execution window. Confirm no competing schema or migration work is planned during that window.
 2. From the reviewed repository root, set up a clean CLI workspace that contains only the canonical files. Use CLI 2.98.2 for the exact flags below. Handle passwords via the approved credential mechanism and keep connection details out of logs and Git. Before linking, verify the CLI account can see the intended project in the dashboard. Verify the read-only PostgreSQL connection identifies the same project (check the direct host or the project-qualified pooler username). Confirm the linked project reference before every repair.
 
 ```powershell
@@ -76,9 +74,9 @@ if ((Get-Content -Raw -LiteralPath (Join-Path $repairRoot 'supabase/.temp/projec
 & $cli migration list --linked --workdir $repairRoot
 ```
 
-3. Configure PostgreSQL client service `plant-care-production-readonly` for the previously verified target using read-only credentials and TLS. The following also sets read-only mode per transaction. Finish setup and backup verification before collecting evidence. Once quiescence is verified, run this block immediately before repair and timestamp the catalog digest, ledger summaries, and aggregate data evidence. Verify the two expected ledger rows, zero legacy-location or seed mismatches, and the expected catalog digest. Use these fresh aggregate values as the baseline for this window. The historical counts above are reference values from the earlier audit. If a schema, seed, assignment, version, or ledger digest differs, abort and have the owner review new evidence before any marking.
+3. Run the catalog, ledger, historical data, and competing-operation checks over a verified read-only connection to the production project. The example uses a TLS PostgreSQL client service. The authenticated project-scoped Supabase connector can also run the same read-only SQL and return only aggregate evidence. Run the checks immediately before repair and record the timestamp. Require the two expected ledger rows and digests, the expected catalog fingerprint, zero historical assignment or seed mismatches, and no evidence of competing schema or migration operations.
 
-Proceed directly after reviewing the evidence, within the approved window and by the recorded repair start deadline. The evidence applies only to this project, reviewed SHA, exact nine versions, and uninterrupted verified pause. If execution is interrupted or delayed, the deadline or window expires, the target or inputs change, or the pause is lost or uncertain, stop before any write. Reconfirm the approvals and quiescence, and collect fresh evidence before proceeding.
+Proceed directly after reviewing the evidence. If execution is interrupted, the window expires, or the target, inputs, or competing-operation status changes, collect fresh evidence before any write.
 
 ```powershell
 $env:PGSERVICE = 'plant-care-production-readonly'
@@ -117,7 +115,7 @@ Expected catalog output is `cee5485c113eef0096cdf7ed91bbda95|529`. Expected ledg
 
 ### Approved execution and verification
 
-Run the ledger-only repair during the approved window once the recovery prerequisites, fresh evidence, and exact version set have been approved. CLI logs saying `applied` describe a ledger entry. This command does not run the historical DDL or data statements. Recheck the linked project before the command. Never run a non-dry-run `db push` against the existing baseline. [Supabase CLI migration repair](https://supabase.com/docs/reference/cli/supabase-migration-repair) · [Supabase deployment guide](https://supabase.com/docs/guides/deployment/database-migrations)
+Run the ledger-only repair during the approved window once preflight passes for the approved target and exact version set. CLI logs saying `applied` describe a ledger entry. This command does not run the historical DDL or data statements. Recheck the linked project before the command. Never run a non-dry-run `db push` against the existing baseline. [Supabase CLI migration repair](https://supabase.com/docs/reference/cli/supabase-migration-repair) · [Supabase deployment guide](https://supabase.com/docs/guides/deployment/database-migrations)
 
 ```powershell
 $missing = @(
@@ -138,12 +136,17 @@ $expectedVersions = @('20260426') + $missing + @('20261128231557')
 $actualVersions = @($ledgerAfter | ForEach-Object { ($_ -split '\|', 2)[0] })
 if (($actualVersions -join ',') -ne ($expectedVersions -join ',') -or
     $ledgerAfter[0] -ne $ledgerBefore[0] -or $ledgerAfter[-1] -ne $ledgerBefore[-1] -or
-    $catalogAfter -cne $catalogBefore -or $dataAfter -cne $dataBefore) {
+    $catalogAfter -cne $catalogBefore) {
   throw 'Verification differs from the approved ledger-only repair. Stop and review.'
+}
+$evidenceAfter = $dataAfter | ConvertFrom-Json -AsHashtable
+foreach ($field in @('invalid_room_assignments', 'legacy_locations_without_matching_assignment',
+    'missing_or_different_starter_profiles', 'missing_or_different_starter_aliases')) {
+  if ($evidenceAfter[$field] -ne 0) { throw "Unverified historical effect in $field" }
 }
 ```
 
-Require exactly 11 aligned entries, the original two rows unchanged, an empty dry run, unchanged catalog, and matching before/after aggregate results collected under the same verified pause. Any aggregate discrepancy requires investigation with the owner before sign-off. Production checks compare counts and targeted assertions. Equal results can miss individual row edits or offsetting changes and provide less coverage than the exact synthetic application-row digests used in the isolated rehearsal. Record the redacted evidence, obtain owner sign-off, restore traffic and jobs, then confirm expected app read paths with the approved owner account.
+Require exactly 11 aligned entries, unchanged original ledger rows and catalog fingerprint, an empty dry run, and the same zero historical mismatch counters. Record the before/after aggregates. Normal traffic can change counts, so investigate any difference before attributing it to the repair. Equal counts can miss individual row edits. Complete a production smoke test and record the paths checked.
 
 ### Abort and compensation
 
@@ -161,4 +164,4 @@ $catalogCheck | psql -XqAt -v ON_ERROR_STOP=1
 node scripts/migrations/preflight-data.mjs | psql -XqAt -v ON_ERROR_STOP=1
 ```
 
-Verify the original two row digests, catalog, and aggregate evidence under the verified pause before closing compensation. If the pause was interrupted, record that limitation and have the owner review the new evidence before certifying recovery. If something outside the approved ledger set changed, or the catalog or data evidence shows unexpected changes, stop and escalate to the owner and backup operator. Any database restore is a separate owner-approved operation.
+Verify the original two row digests, catalog, and historical assertions after compensation. If something outside the approved ledger set changed, or the catalog or historical assertions differ, stop and escalate to the owner. A production restore would require separate approval.
