@@ -20,6 +20,7 @@ import type {
   CareProfileWithAliases,
 } from "@/lib/care-profiles/types";
 import { getPlantNetConfig } from "@/lib/env";
+import { getCommittedCalendarWarning } from "@/lib/google-calendar/status";
 import {
   removeWateringReminderFromGoogleCalendar,
   syncWateringReminderToGoogleCalendar,
@@ -650,7 +651,7 @@ async function updateCommittedCalendarReminder(
     const result = getEffectiveReminderDate(plant, reminder)
       ? await syncWateringReminderToGoogleCalendar(supabase, userId, plant, reminder)
       : await removeWateringReminderFromGoogleCalendar(supabase, userId, reminder.id);
-    return result.status === "error" ? " Google Calendar could not be updated." : "";
+    return getCommittedCalendarWarning(result.status);
   } catch {
     return " Google Calendar could not be updated.";
   }

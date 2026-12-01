@@ -47,6 +47,103 @@ const { getDashboardPlants, getWateringDashboardGroups } = await import("../src/
 const { createWateringSubmissionStore } = await import("../src/lib/watering/submission.ts");
 const { getReminderSummary } = await import("../src/lib/reminders/schedule.ts");
 const { getCreatedPlantHref } = await import("../src/lib/plants/creation.ts");
+const { getWateringIntervalEditHref, WATERING_INTERVAL_FOCUS } = await import("../src/lib/plants/forms.ts");
+const { googleCalendarConnectionStatus, GOOGLE_TOKEN_READ_ERROR, getCommittedCalendarWarning } =
+  await import("../src/lib/google-calendar/status.ts");
+
+test("the reminder interval link targets the existing edit form's watering step", () => {
+  const url = new URL(getWateringIntervalEditHref("plant"), "https://plant.test");
+  assert.equal(url.pathname, "/app/plants/plant/edit");
+  assert.equal(url.searchParams.get("focus"), WATERING_INTERVAL_FOCUS);
+});
+
+test("an unreadable saved Calendar connection is reported as requiring attention", () => {
+  const connection = { last_sync_status: "error", last_sync_error: GOOGLE_TOKEN_READ_ERROR };
+  assert.deepEqual(googleCalendarConnectionStatus(true, connection), {
+    label: "Needs attention", tone: "warning", tokenUnreadable: true,
+  });
+  assert.equal(googleCalendarConnectionStatus(true, { ...connection, last_sync_error: "Provider unavailable" }).tokenUnreadable, false);
+  assert.equal(googleCalendarConnectionStatus(true, { last_sync_status: "success", last_sync_error: null }).label, "Connected");
+  assert.equal(googleCalendarConnectionStatus(false, null).label, "Not configured");
+  assert.match(getCommittedCalendarWarning("needs_attention"), /Settings/);
+  assert.equal(getCommittedCalendarWarning("success"), "");
+});
+
+test("Calendar transport stops on unreadable ciphertext and reuses the linked event for sync and cleanup", async (t) => {
+  process.env.GOOGLE_CLIENT_ID = "fixture-client";
+  process.env.GOOGLE_CLIENT_SECRET = "fixture-secret";
+  process.env.GOOGLE_CALENDAR_REDIRECT_URI = "https://plant.test/callback";
+  process.env.GOOGLE_TOKEN_ENCRYPTION_KEY = "fixture-encryption-key";
+  const { encryptText } = await import("../src/lib/google-calendar/crypto.ts");
+  const { syncWateringReminderToGoogleCalendar, removeWateringReminderFromGoogleCalendar } =
+    await import("../src/lib/google-calendar/sync.ts");
+
+  function replaceCiphertext(key) {
+    const token = encryptText("fixture-refresh", key);
+    Object.assign(connection, { encrypted_refresh_token: token.encryptedValue, token_iv: token.iv, token_auth_tag: token.authTag });
+  }
+
+  const connection = { calendar_id: "primary" };
+  let linkedEvent = { google_event_id: "existing-event", calendar_id: "primary" };
+  const client = {
+    from(table) {
+      const isConnection = table === "google_calendar_connections";
+      const read = () => ({ data: isConnection ? connection : linkedEvent, error: null });
+      const query = {
+        select: () => query,
+        eq: () => query,
+        maybeSingle: async () => read(),
+        single: async () => read(),
+        update: (values) => {
+          Object.assign(isConnection ? connection : linkedEvent, values);
+          return query;
+        },
+        upsert: (values) => { linkedEvent = values; return query; },
+        delete: () => { linkedEvent = null; return query; },
+      };
+      return query;
+    },
+  };
+  const writes = [];
+  const provider = t.mock.method(globalThis, "fetch", async (url, options) => {
+    const path = new URL(url).pathname;
+    if (path === "/token") {
+      assert.equal(options.body.get("refresh_token"), "fixture-refresh");
+      return Response.json({ access_token: "fixture-access" });
+    }
+    writes.push([options.method, path, options.body && JSON.parse(options.body).start.date]);
+    return options.method === "DELETE" ? new Response(null, { status: 204 }) : Response.json({ id: "existing-event" });
+  });
+  const calendarPlant = { nickname: "Fixture", archived_at: null, watering_interval_days: 7 };
+  const calendarReminder = {
+    id: "reminder",
+    enabled: true,
+    reminder_mode: "after_watering",
+    occurrence_id: "occurrence",
+    occurrence_completed_at: null,
+    next_reminder_date: "2026-06-01",
+  };
+
+  replaceCiphertext("wrong-key");
+  assert.equal((await syncWateringReminderToGoogleCalendar(client, "owner", calendarPlant, calendarReminder)).status, "needs_attention");
+  assert.equal(provider.mock.callCount(), 0);
+  assert.equal(connection.last_sync_error, GOOGLE_TOKEN_READ_ERROR);
+  assert.equal(linkedEvent.google_event_id, "existing-event");
+
+  replaceCiphertext("fixture-encryption-key");
+  assert.equal((await syncWateringReminderToGoogleCalendar(client, "owner", calendarPlant, calendarReminder)).status, "success");
+  assert.equal((await syncWateringReminderToGoogleCalendar(
+    client, "owner", calendarPlant, { ...calendarReminder, next_reminder_date: "2026-06-04" },
+  )).status, "success");
+  assert.equal(connection.last_sync_error, null);
+  assert.equal((await removeWateringReminderFromGoogleCalendar(client, "owner", "reminder")).status, "success");
+  assert.deepEqual(writes, [
+    ["PUT", "/calendar/v3/calendars/primary/events/existing-event", "2026-06-01"],
+    ["PUT", "/calendar/v3/calendars/primary/events/existing-event", "2026-06-04"],
+    ["DELETE", "/calendar/v3/calendars/primary/events/existing-event", undefined],
+  ]);
+  assert.equal(linkedEvent, null);
+});
 
 const plant = { id: "plant", watering_interval_days: 7, archived_at: null };
 const reminder = {

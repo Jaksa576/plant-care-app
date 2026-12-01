@@ -5,6 +5,12 @@ import {
   type PlantInput,
 } from "@/lib/plants/types";
 
+export const WATERING_INTERVAL_FOCUS = "watering-interval";
+
+export function getWateringIntervalEditHref(plantId: string) {
+  return `/app/plants/${plantId}/edit?focus=${WATERING_INTERVAL_FOCUS}`;
+}
+
 function readString(formData: FormData, key: string) {
   const value = formData.get(key);
   return typeof value === "string" ? value : "";

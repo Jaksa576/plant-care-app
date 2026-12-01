@@ -253,7 +253,7 @@ The request-time sync path attempts to create or update an all-day Google Calend
 
 If Google sync fails, the Plant Care reminder remains saved and authoritative. Disconnecting Google preserves app reminders, stops future sync, and attempts to delete known app-managed Google Calendar events. If provider cleanup fails, the app still attempts local disconnect and may report that events need manual cleanup.
 
-Plant detail keeps plant-level reminder editing and shows compact Google Calendar connection status inside the watering reminder panel: `Google Calendar: connected` or `Google Calendar: not connected`, `Managed in Settings`, and a link to manage the integration in Settings. Detailed Google Calendar connection and sync management remains in Settings; plant detail does not own Google Calendar connect/disconnect setup.
+The plant reminder panel links to Settings and indicates when Google Calendar sync needs attention. Settings offers an in-place OAuth reconnect for an unreadable token. Reconnecting with the same Google account updates the existing connection and keeps linked reminders. For a preview backed by production data, verify the preview uses a key compatible with the production connection before changing credentials. The recurring reminder controls link directly to the existing watering interval field in Edit Plant.
 
 ### Photos And AI
 

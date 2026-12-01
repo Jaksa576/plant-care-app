@@ -33,6 +33,9 @@ import { SignOutButton } from "@/components/sign-out-button";
 import { StatusPill } from "@/components/status-pill";
 import { WateringReminderPanel } from "@/components/watering-reminder-form";
 import { getAuthState } from "@/lib/auth";
+import { getGoogleCalendarConfig } from "@/lib/env";
+import { googleCalendarConnectionStatus } from "@/lib/google-calendar/status";
+import { getWateringIntervalEditHref } from "@/lib/plants/forms";
 import { getGoogleCalendarConnection } from "@/lib/google-calendar/data";
 import { getPlantForUser } from "@/lib/plants/data";
 import { createPlantPhotoUrlMap } from "@/lib/plants/photos";
@@ -331,7 +334,8 @@ function PlantProfile({
           dateInputValue={reminderSummary.dateInputValue}
           mode={reminderSummary.mode}
           canUseReminderTiming={Boolean(plant.watering_interval_days)}
-          googleCalendarConnected={Boolean(googleCalendarConnection)}
+          calendarStatus={googleCalendarConnectionStatus(Boolean(getGoogleCalendarConfig()), googleCalendarConnection).label}
+          wateringIntervalHref={getWateringIntervalEditHref(plant.id)}
           saveAction={saveWateringReminderAction.bind(null, plant.id, reminderRevision)}
           disableAction={disableWateringReminderAction.bind(null, plant.id, reminderRevision)}
           snoozeAction={snoozeWateringReminderAction.bind(null, plant.id, reminderRevision)}

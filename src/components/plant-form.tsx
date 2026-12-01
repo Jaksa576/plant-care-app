@@ -38,6 +38,7 @@ type PlantFormProps = {
   ) => Promise<PlantIdentificationState>;
   previewCareProfileAction?: (formData: FormData) => Promise<PreviewCareProfileState>;
   showReminderSetup?: boolean;
+  focusWateringInterval?: boolean;
   defaultReminderEnabled?: boolean;
   reminderToday?: string;
   calendarConnected?: boolean;
@@ -808,6 +809,7 @@ export function PlantForm({
   identifyInitialPhotoAction,
   previewCareProfileAction,
   showReminderSetup = false,
+  focusWateringInterval = false,
   defaultReminderEnabled = false,
   reminderToday,
   calendarConnected = false,
@@ -818,7 +820,7 @@ export function PlantForm({
   };
   const [state, formAction, isPending] = useActionState(action, startingState);
   const steps: PlantFormStep[] = ["details", "room", "watering", "review"];
-  const [step, setStep] = useState<PlantFormStep>(steps[0]);
+  const [step, setStep] = useState<PlantFormStep>(focusWateringInterval ? "watering" : "details");
   const [values, setValues] = useState<PlantFormValues>(startingState.values);
   const [roomChoice, setRoomChoice] = useState<RoomChoice>(
     startingState.values.newRoomName
@@ -893,6 +895,13 @@ export function PlantForm({
       }
     };
   }, [photoPreviewUrl]);
+
+  useEffect(() => {
+    if (focusWateringInterval) {
+      const intervalInput = careBasicsSectionRef.current?.querySelector<HTMLInputElement>('input[name="wateringIntervalDays"]');
+      scrollAndFocusSection(intervalInput ?? null, { block: "center", behavior: "instant" });
+    }
+  }, [focusWateringInterval]);
 
   useEffect(() => {
     if (!hasMountedRef.current) {

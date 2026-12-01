@@ -352,6 +352,8 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
 
         <GoogleCalendarSettingsPanel
           configured={googleCalendarConfigured}
+          isPreview={process.env.VERCEL_ENV === "preview"}
+          productionHost={process.env.VERCEL_PROJECT_PRODUCTION_URL}
           connection={calendarConnectionResult.data ?? null}
           linkedEventCount={calendarEventLinks.length}
           latestEventSync={latestEventSync}
