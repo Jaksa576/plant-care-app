@@ -15,6 +15,7 @@ type WateringReminderPanelProps = {
   enabled: boolean;
   canSnooze: boolean;
   completed: boolean;
+  resumeRecurring: boolean;
   summaryLabel: string;
   helperText: string;
   previewText: string;
@@ -69,6 +70,7 @@ export function WateringReminderPanel({
   enabled,
   canSnooze,
   completed,
+  resumeRecurring,
   summaryLabel,
   helperText,
   previewText,
@@ -205,7 +207,7 @@ export function WateringReminderPanel({
             disabled={savePending}
             className="inline-flex w-fit items-center justify-center rounded-full bg-[color:var(--accent)] px-5 py-3 text-sm font-semibold text-white transition active:scale-[0.98] hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {savePending ? "Saving..." : completed ? "Schedule reminder" : enabled ? "Update reminder" : "Turn reminder on"}
+            {savePending ? "Saving..." : resumeRecurring && effectiveSelectedMode === "after_watering" ? "Resume recurring reminder" : completed ? "Schedule reminder" : enabled ? "Update reminder" : "Turn reminder on"}
           </button>
           {!canUseReminderTiming ? (
             <p className="text-sm leading-7 text-[color:var(--muted)]">

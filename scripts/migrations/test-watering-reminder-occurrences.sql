@@ -90,6 +90,25 @@ begin
   assert response->>'kind' = 'needs_interval' and current_row.occurrence_completed_at is not null and
     current_row.next_reminder_date = previous.next_reminder_date, 'missing interval preserves legacy date';
 
+  select * into previous from public.watering_reminders where id = recurring;
+  update public.plants set watering_interval_days = null where id = recurring;
+  update public.plants set watering_interval_days = 10 where id = recurring;
+  assert (select occurrence_id = previous.occurrence_id and next_reminder_date = previous.next_reminder_date
+    from public.watering_reminders where id = recurring), 'restoring an interval keeps the unresolved occurrence';
+  update public.plants set watering_interval_days = null where id = recurring;
+  response := public.record_plant_watering(recurring, gen_random_uuid(), previous.occurrence_id, '2026-06-19T07:15Z', '2026-06-19', null);
+  assert response->>'kind' = 'needs_interval', 'watering resolves the open reminder even with the interval removed';
+  update public.plants set watering_interval_days = 10 where id = recurring;
+  select * into current_row from public.watering_reminders where id = recurring;
+  assert current_row.occurrence_completed_at is not null and current_row.original_due_date = '2026-06-18',
+    'restoring the interval does not schedule automatically';
+  current_row := public.change_watering_reminder(recurring, 'save', current_row.revision, '2026-06-20', null, 'after_watering', '2026-06-29');
+  assert current_row.id = previous.id and current_row.occurrence_id <> previous.occurrence_id
+    and current_row.next_reminder_date = '2026-06-29' and current_row.occurrence_completed_at is null,
+    'explicit recovery opens a new occurrence';
+  assert (select reminder_transition->>'resolved_original_due_date' from public.watering_events
+    where id = (response->>'event_id')::uuid) = '2026-06-18', 'resolved date stays in history after replacement';
+
   response := public.record_plant_watering(opted_out, gen_random_uuid(), null, '2026-05-29T07:15Z', '2026-05-29', null);
   assert response->>'kind' = 'recorded' and not (select enabled from public.watering_reminders where id = opted_out), 'watering preserves opt-out';
   begin
@@ -131,11 +150,14 @@ begin
   assert current_row.enabled and current_row.occurrence_id <> previous.occurrence_id, 'explicit re-enable opens new occurrence';
 
   update public.user_app_preferences set watering_timezone = 'America/Los_Angeles' where user_id = auth.uid();
-  response := public.record_plant_watering(plant, gen_random_uuid(), current_row.occurrence_id, '2026-06-01T00:15Z', '2026-05-31', 'America/Los_Angeles');
-  assert response->>'next_date' = '2026-06-14', 'confirmed local date drives next occurrence';
+  response := public.record_plant_watering(plant, gen_random_uuid(), current_row.occurrence_id, '2026-06-01T00:15Z', '2026-06-01', 'America/Los_Angeles');
+  assert response->>'watered_on' = '2026-05-31' and response->>'next_date' = '2026-06-14',
+    'confirmed local date derives from the timestamp despite a conflicting submitted date';
   update public.user_app_preferences set watering_timezone = 'Asia/Tokyo' where user_id = auth.uid();
   assert (select watered_on from public.watering_events where id = (response->>'event_id')::uuid) = '2026-05-31', 'date survives timezone change';
   assert (select next_reminder_date from public.watering_reminders where id = plant) = '2026-06-14', 'due date survives timezone change';
+  response := public.record_plant_watering(plant, gen_random_uuid(), previous.occurrence_id, '2026-06-01T16:00Z', null, 'Asia/Tokyo');
+  assert response->>'watered_on' = '2026-06-02', 'confirmed zone derives a date without a submitted local date';
 end $$;
 
 -- Force a transition failure after entering the atomic write.

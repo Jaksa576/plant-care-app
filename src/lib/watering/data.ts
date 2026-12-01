@@ -105,7 +105,7 @@ export async function recordPlantWatering(
   requestId: string,
   expectedOccurrence: string | null,
   instant: Date,
-  wateredOn: string,
+  wateredOn: string | null,
   timezone: string | null,
 ): Promise<PlantQueryResult<WateringTransition>> {
   const { data, error } = await supabase.rpc("record_plant_watering", {

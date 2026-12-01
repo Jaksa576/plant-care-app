@@ -72,6 +72,7 @@ type PlantProfilePageProps = {
     created?: string;
     updated?: string;
     photo?: string;
+    reminderSetup?: string;
     archiveError?: string;
   }>;
 };
@@ -221,7 +222,8 @@ function PlantProfile({
               </div>
 
               <PlantDetailActions
-                waterAction={markWateredAction.bind(null, plant.id, getOpenOccurrenceId(reminder), crypto.randomUUID())}
+                waterContext={{ scope: `${plant.user_id}/${plant.id}`, occurrenceId: getOpenOccurrenceId(reminder) }}
+                waterAction={markWateredAction.bind(null, plant.id)}
                 snoozeAction={snoozeWateringReminderAction.bind(null, plant.id, reminderRevision)}
                 canSnooze={hasActiveReminderDate}
               />
@@ -317,6 +319,7 @@ function PlantProfile({
         <WateringReminderPanel
           enabled={Boolean(reminder?.enabled)}
           canSnooze={hasActiveReminderDate}
+          resumeRecurring={reminderSummary.resumeRecurring}
           completed={Boolean(reminder?.reminder_mode === "fixed_schedule" && reminder.occurrence_completed_at)}
           summaryLabel={reminderSummary.label}
           helperText={
@@ -339,7 +342,7 @@ function PlantProfile({
 }
 
 export default async function PlantProfilePage({ params, searchParams }: PlantProfilePageProps) {
-  const [{ plantId }, { created, updated, photo, archiveError }, authState] = await Promise.all([
+  const [{ plantId }, { created, updated, photo, reminderSetup, archiveError }, authState] = await Promise.all([
     params,
     searchParams,
     getAuthState(),
@@ -422,6 +425,18 @@ export default async function PlantProfilePage({ params, searchParams }: PlantPr
               The plant was saved, but the optional photo did not upload. You can add it from
               the Photo section below.
             </p>
+          </div>
+        ) : null}
+
+        {created === "1" && reminderSetup === "unconfirmed" && plant && !reminderResult?.data ? (
+          <div role="status" className="rounded-[1.75rem] border border-amber-200 bg-amber-50 px-5 py-4">
+            <StatusPill tone="warning">Reminder needs attention</StatusPill>
+            <p className="mt-3 text-sm leading-7 text-amber-950/80">
+              Your plant was saved. We couldn&apos;t confirm its watering reminder.
+            </p>
+            <Link href="#watering-reminder" className="mt-2 inline-block text-sm font-semibold underline">
+              Review watering reminder
+            </Link>
           </div>
         ) : null}
 

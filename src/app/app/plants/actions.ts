@@ -6,7 +6,8 @@ import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { redirect } from "next/navigation";
 
 import { getAuthState } from "@/lib/auth";
-import type { MarkWateredState } from "@/components/mark-watered-form";
+import type { MarkWateredState, WateringSubmission } from "@/lib/watering/submission";
+import { getCreatedPlantHref } from "@/lib/plants/creation";
 import {
   findCareProfileMatch,
   getFallbackCareProfile,
@@ -543,32 +544,32 @@ export async function createPlantAction(
     );
   }
 
+  let reminderUnconfirmed = false;
   if (setupReminder.reminder) {
-    const reminderResult = await changeWateringReminderForPlant(
-      supabase, result.data.id, "save", null, today, timezone, {
-        mode: setupReminder.reminder.reminderMode,
-        dueDate: setupReminder.reminder.nextReminderDate,
-      },
-    );
-    if (reminderResult.data) {
-      await updateCommittedCalendarReminder(supabase, user.id, result.data, reminderResult.data);
+    try {
+      const reminderResult = await changeWateringReminderForPlant(
+        supabase, result.data.id, "save", null, today, timezone, {
+          mode: setupReminder.reminder.reminderMode,
+          dueDate: setupReminder.reminder.nextReminderDate,
+        },
+      );
+      reminderUnconfirmed = !reminderResult.data;
+      if (reminderResult.data) {
+        await updateCommittedCalendarReminder(supabase, user.id, result.data, reminderResult.data);
+      }
+    } catch {
+      reminderUnconfirmed = true;
     }
   }
 
   revalidatePath("/app");
-
+  let photo: "saved" | "failed" | null = null;
   if (initialPhoto) {
     const photoSaved = await saveInitialPlantPhoto(supabase, user.id, result.data.id, initialPhoto);
-
+    photo = photoSaved ? "saved" : "failed";
     revalidatePath(`/app/plants/${result.data.id}`);
-    redirect(
-      `/app/plants/${result.data.id}?created=1&photo=${
-        photoSaved ? "saved" : "failed"
-      }`,
-    );
   }
-
-  redirect(`/app/plants/${result.data.id}?created=1`);
+  redirect(getCreatedPlantHref(result.data.id, photo, reminderUnconfirmed));
 }
 
 export async function updatePlantAction(
@@ -674,23 +675,21 @@ function committedWateringMessage(transition: WateringTransition) {
 
 export async function markWateredAction(
   plantId: string,
-  expectedOccurrence: string | null,
-  initialRequestId: string,
-  previousState: MarkWateredState,
+  submission: WateringSubmission,
 ): Promise<MarkWateredState> {
   const { supabase, user } = await getSignedInPlantContext();
   const instant = new Date();
   const preferences = await getUserAppPreferencesForUser(supabase, user.id);
   if (preferences.error) {
-    return { status: "error", message: "Could not load your watering timezone. Please retry.", requestId: previousState.requestId };
+    return { status: "error", message: "Could not load your watering timezone. Please retry." };
   }
   const timezone = preferences.data?.watering_timezone ?? null;
   const result = await recordPlantWatering(
-    supabase, plantId, previousState.requestId ?? initialRequestId, expectedOccurrence,
-    instant, calendarDate(instant, timezone), timezone,
+    supabase, plantId, submission.requestId, submission.occurrenceId,
+    instant, timezone ? null : calendarDate(instant), timezone,
   );
   if (result.error || !result.data) {
-    return { status: "error", message: result.error, requestId: previousState.requestId };
+    return { status: "error", message: result.error };
   }
 
   const transition = result.data;
@@ -709,7 +708,6 @@ export async function markWateredAction(
   return {
     status: "success",
     message: committedWateringMessage(transition) + calendarMessage,
-    requestId: crypto.randomUUID(),
   };
 }
 

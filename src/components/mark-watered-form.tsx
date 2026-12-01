@@ -1,26 +1,43 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useSyncExternalStore } from "react";
 
 import { StatusPill } from "@/components/status-pill";
 
-export type MarkWateredState = {
-  status: "idle" | "success" | "error";
-  message: string | null;
-  requestId?: string;
-};
+import {
+  createWateringSubmissionStore,
+  type MarkWateredState,
+  type WateringSubmission,
+} from "@/lib/watering/submission";
 
-export const emptyMarkWateredState: MarkWateredState = {
-  status: "idle",
-  message: null,
+const submissions = createWateringSubmissionStore(() => window.sessionStorage);
+const noPendingSubmission = () => false;
+const initialState: MarkWateredState = { status: "idle", message: null };
+
+export type WateringFormContext = {
+  scope: string;
+  occurrenceId: string | null;
 };
 
 type MarkWateredFormProps = {
-  action: (state: MarkWateredState, formData: FormData) => Promise<MarkWateredState>;
+  context: WateringFormContext;
+  action: (submission: WateringSubmission) => Promise<MarkWateredState>;
 };
 
-export function MarkWateredForm({ action }: MarkWateredFormProps) {
-  const [state, formAction, isPending] = useActionState(action, emptyMarkWateredState);
+export function useWateringForm({ scope, occurrenceId }: WateringFormContext, action: MarkWateredFormProps["action"]) {
+  const [state, formAction, isPending] = useActionState(async (): Promise<MarkWateredState> => {
+    try {
+      return await submissions.submit(scope, occurrenceId, action);
+    } catch {
+      return { status: "error", message: "Could not confirm watering. Retry to check the same submission." };
+    }
+  }, initialState);
+  const isRetry = useSyncExternalStore(submissions.subscribe, () => submissions.hasPending(scope), noPendingSubmission);
+  return { state, formAction, isPending, isRetry };
+}
+
+export function MarkWateredForm({ action, context }: MarkWateredFormProps) {
+  const { state, formAction, isPending, isRetry } = useWateringForm(context, action);
 
   return (
     <form action={formAction} className="flex flex-col gap-4">
@@ -44,7 +61,7 @@ export function MarkWateredForm({ action }: MarkWateredFormProps) {
         disabled={isPending}
         className="inline-flex w-fit items-center justify-center rounded-full bg-[color:var(--accent)] px-5 py-3 text-sm font-semibold text-white transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {isPending ? "Recording..." : "Mark watered"}
+        {isPending ? "Recording..." : isRetry ? "Retry watering" : "Mark watered"}
       </button>
     </form>
   );

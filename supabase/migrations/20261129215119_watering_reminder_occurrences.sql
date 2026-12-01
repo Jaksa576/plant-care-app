@@ -134,6 +134,7 @@ declare
   previous_event public.watering_events;
   event_id uuid := gen_random_uuid();
   next_date date;
+  recorded_date date;
   transition_kind text := 'recorded';
   transition_revision bigint;
   result jsonb;
@@ -161,11 +162,17 @@ begin
   if not found then
     raise exception 'Active plant not available' using errcode = '42501';
   end if;
-  if p_watered_at is null or not isfinite(p_watered_at) or p_watered_on is null or
-     not isfinite(p_watered_on) or p_timezone is distinct from (
+  if p_watered_at is null or not isfinite(p_watered_at) or p_timezone is distinct from (
        select watering_timezone from public.user_app_preferences where user_id = owner_id
      ) then
     raise exception 'Watering date context changed' using errcode = '40001';
+  end if;
+
+  -- Only unconfirmed accounts use the date from the app server's local calendar.
+  recorded_date := case when p_timezone is null then p_watered_on
+    else timezone(p_timezone, p_watered_at)::date end;
+  if recorded_date is null or not isfinite(recorded_date) then
+    raise exception 'Missing recorded local date' using errcode = '22023';
   end if;
 
   select * into reminder from public.watering_reminders
@@ -179,13 +186,13 @@ begin
     if reminder.reminder_mode = 'after_watering' then
       if plant.watering_interval_days is not null then
         transition_kind := 'advanced';
-        next_date := p_watered_on + plant.watering_interval_days;
+        next_date := recorded_date + plant.watering_interval_days;
       elsif reminder.occurrence_completed_at is null then
         transition_kind := 'needs_interval';
         next_date := coalesce(reminder.original_due_date, reminder.next_reminder_date);
       end if;
     elsif reminder.occurrence_id is not null and reminder.occurrence_completed_at is null then
-      if p_watered_on < reminder.original_due_date then
+      if recorded_date < reminder.original_due_date then
         transition_kind := 'kept_one_time';
       else
         transition_kind := 'completed_one_time';
@@ -199,11 +206,14 @@ begin
 
   result := jsonb_build_object(
     'event_id', event_id, 'kind', transition_kind, 'next_date', next_date,
-    'watered_on', p_watered_on, 'reminder_id', reminder.id, 'revision', transition_revision,
+    'watered_on', recorded_date, 'reminder_id', reminder.id, 'revision', transition_revision,
     'replayed', false
   );
+  if transition_kind = 'needs_interval' then
+    result := result || jsonb_build_object('resolved_original_due_date', next_date);
+  end if;
   insert into public.watering_events (id, user_id, plant_id, watered_at, watered_on, request_id, reminder_transition)
-    values (event_id, owner_id, p_plant_id, p_watered_at, p_watered_on, p_request_id, result);
+    values (event_id, owner_id, p_plant_id, p_watered_at, recorded_date, p_request_id, result);
 
   if transition_kind = 'advanced' then
     update public.watering_reminders

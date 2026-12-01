@@ -84,7 +84,12 @@ function DashboardPlantCard({ item, photoUrl, showAction }: DashboardPlantCardPr
         >
           Open profile
         </Link>
-        {showAction ? <MarkWateredForm action={markWateredAction.bind(null, item.plant.id, getOpenOccurrenceId(item.reminder), crypto.randomUUID())} /> : null}
+        {showAction ? (
+          <MarkWateredForm
+            context={{ scope: `${item.plant.user_id}/${item.plant.id}`, occurrenceId: getOpenOccurrenceId(item.reminder) }}
+            action={markWateredAction.bind(null, item.plant.id)}
+          />
+        ) : null}
       </div>
     </article>
   );

@@ -44,6 +44,10 @@ const { getReminderAwareWateringScheduleState, getEffectiveReminderDate, isWater
   await import("../src/lib/watering/schedule.ts");
 const { getDashboardPlants, getWateringDashboardGroups } = await import("../src/lib/watering/dashboard.ts");
 
+const { createWateringSubmissionStore } = await import("../src/lib/watering/submission.ts");
+const { getReminderSummary } = await import("../src/lib/reminders/schedule.ts");
+const { getCreatedPlantHref } = await import("../src/lib/plants/creation.ts");
+
 const plant = { id: "plant", watering_interval_days: 7, archived_at: null };
 const reminder = {
   plant_id: plant.id, enabled: true, reminder_mode: "after_watering",
@@ -83,4 +87,68 @@ test("scheduled eligibility requires an active occurrence, compatible interval a
   const fallback = getReminderAwareWateringScheduleState(plant, event, completed, "2026-05-15", timezone);
   assert.equal(fallback.status, "due-today");
   assert.match(fallback.helperText, /Care guidance/);
+});
+
+test("an ambiguous response preserves the original request and occurrence across reload", async () => {
+  const entries = new Map();
+  const storage = () => ({
+    getItem: (key) => entries.get(key) ?? null,
+    setItem: (key, value) => entries.set(key, value),
+    removeItem: (key) => entries.delete(key),
+  });
+  const firstTab = createWateringSubmissionStore(storage);
+  const committed = new Map();
+  const original = (submission) => {
+    committed.set(submission.requestId, submission.occurrenceId);
+    throw new Error("response lost after commit");
+  };
+  await assert.rejects(firstTab.submit("owner/plant", "original", original), /response lost/);
+  const reloaded = createWateringSubmissionStore(storage);
+  assert.equal(reloaded.hasPending("owner/plant"), true);
+  assert.equal(reloaded.hasPending("other/plant"), false);
+  const retry = await reloaded.submit("owner/plant", "new occurrence", async (submission) => {
+    assert.equal(committed.get(submission.requestId), submission.occurrenceId);
+    assert.equal(submission.occurrenceId, "original");
+    return { status: "success", message: "Watering recorded." };
+  });
+  assert.equal(retry.status, "success");
+  assert.equal(reloaded.hasPending("owner/plant"), false);
+  await reloaded.submit("owner/plant", "new occurrence", async (submission) => {
+    assert.equal(committed.has(submission.requestId), false);
+    assert.equal(submission.occurrenceId, "new occurrence");
+    return { status: "success", message: null };
+  });
+});
+
+test("a returned error retains the submission when session storage is unavailable", async () => {
+  const store = createWateringSubmissionStore(() => { throw new Error("Storage blocked"); });
+  let firstSubmission;
+  await store.submit("owner/plant", null, async (submission) => {
+    firstSubmission = submission;
+    return { status: "error", message: "Try again." };
+  });
+  await store.submit("owner/plant", "new occurrence", async (submission) => {
+    assert.deepEqual(submission, firstSubmission);
+    return { status: "success", message: null };
+  });
+});
+
+test("restoring an interval offers a usable recovery date while retaining the old due date", () => {
+  const completed = { ...reminder, occurrence_completed_at: "2026-05-20T10:00Z" };
+  const today = "2026-06-01";
+  assert.equal(getReminderSummary(completed, { ...plant, watering_interval_days: null }, event, today, null).resumeRecurring, false);
+  const restored = getReminderSummary(completed, plant, event, today, null);
+  assert.equal(restored.resumeRecurring, true);
+  assert.equal(restored.dateInputValue, today);
+  assert.match(restored.helperText, /May 14, 2026/);
+  assert.equal(getReminderSummary(reminder, plant, event, today, null).dateInputValue, "2026-05-14");
+  const undated = { ...reminder, original_due_date: null, next_reminder_date: null, occurrence_id: null };
+  const recent = { ...event, watered_on: "2026-05-29" };
+  assert.equal(getReminderSummary(undated, plant, recent, today, null).dateInputValue, "2026-06-05");
+});
+
+test("created plant redirect preserves both independent setup outcomes", () => {
+  assert.equal(getCreatedPlantHref("plant", null, false), "/app/plants/plant?created=1");
+  assert.equal(getCreatedPlantHref("plant", "saved", true), "/app/plants/plant?created=1&photo=saved&reminderSetup=unconfirmed");
+  assert.equal(getCreatedPlantHref("plant", "failed", true), "/app/plants/plant?created=1&photo=failed&reminderSetup=unconfirmed");
 });

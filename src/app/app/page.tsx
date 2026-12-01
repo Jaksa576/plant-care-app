@@ -210,7 +210,8 @@ function TodayPlantRow({
 
       <div className="flex shrink-0 items-start gap-2">
         <TodayWaterButton
-          action={markWateredAction.bind(null, item.plant.id, getOpenOccurrenceId(item.reminder), crypto.randomUUID())}
+          context={{ scope: `${item.plant.user_id}/${item.plant.id}`, occurrenceId: getOpenOccurrenceId(item.reminder) }}
+          action={markWateredAction.bind(null, item.plant.id)}
         />
         <TodaySnoozeButton
           action={snoozeWateringReminderAction.bind(null, item.plant.id, item.reminder?.revision ?? null)}

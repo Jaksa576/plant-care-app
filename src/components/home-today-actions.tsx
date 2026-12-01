@@ -4,12 +4,8 @@ import { useActionState } from "react";
 
 import type { WateringReminderState } from "@/app/app/plants/actions";
 import { AlarmClockIcon, DropletIcon } from "@/components/icons";
-import type { MarkWateredState } from "@/components/mark-watered-form";
-
-const emptyWateredState: MarkWateredState = {
-  status: "idle",
-  message: null,
-};
+import { useWateringForm, type WateringFormContext } from "@/components/mark-watered-form";
+import type { MarkWateredState, WateringSubmission } from "@/lib/watering/submission";
 
 const emptyReminderState: WateringReminderState = {
   status: "idle",
@@ -17,22 +13,23 @@ const emptyReminderState: WateringReminderState = {
 };
 
 type TodayWaterButtonProps = {
-  action: (state: MarkWateredState, formData: FormData) => Promise<MarkWateredState>;
+  context: WateringFormContext;
+  action: (submission: WateringSubmission) => Promise<MarkWateredState>;
 };
 
-export function TodayWaterButton({ action }: TodayWaterButtonProps) {
-  const [state, formAction, isPending] = useActionState(action, emptyWateredState);
+export function TodayWaterButton({ action, context }: TodayWaterButtonProps) {
+  const { state, formAction, isPending, isRetry } = useWateringForm(context, action);
 
   return (
     <form action={formAction} className="flex flex-col items-end gap-1">
       <button
         type="submit"
         disabled={isPending}
-        aria-label="Mark watered"
+        aria-label={isRetry ? "Retry watering" : "Mark watered"}
         className="inline-flex min-h-[3.25rem] min-w-[3.25rem] flex-col items-center justify-center gap-0.5 rounded-xl bg-[color:var(--accent)] px-2 py-1.5 text-[0.68rem] font-semibold leading-none text-white shadow-[0_10px_22px_rgba(46,125,83,0.22)] transition hover:opacity-95 disabled:cursor-not-allowed disabled:bg-[color:var(--sage)] disabled:text-white disabled:opacity-70"
       >
         <DropletIcon className="h-5 w-5" />
-        <span>Water</span>
+        <span>{isPending ? "Saving" : isRetry ? "Retry" : "Water"}</span>
       </button>
       {state.message ? (
         <span
