@@ -57,7 +57,7 @@ Make Water now atomic with the applicable reminder transition using a narrow own
 
 The additive migration preserves reminder IDs and dates, opt-outs, reminder times, Calendar links and watering timestamps. Active dated rows receive an occurrence ID and an original due date copied from the saved date. New watering events store their recorded local calendar day. The two invoker operations lock the plant row, use reminder revision or occurrence checks for stale requests, and replay committed watering by owner and request ID. Calendar calls happen after commit. See [Architecture](../architecture.md#reminders) for the transition contract and the local test commands.
 
-The fresh 12-migration chain and synthetic upgrade from the reconciled ledger both passed locally. Local database tests verified cross-user isolation, rollback, and contending transactions for duplicate and distinct requests. Mobile and desktop preview acceptance requires an isolated Supabase project with this migration. #19 follows #18 acceptance. Production migration and release still require owner approval.
+The fresh 12-migration chain and synthetic upgrade from the reconciled ledger both passed locally. Local database tests verified cross-user isolation, rollback, and contending transactions for duplicate and distinct requests. Mobile and desktop preview acceptance requires an isolated Supabase project with this migration. The owner-approved #18 migration is applied in production. The app remains in draft review, and #19 follows #18 acceptance.
 
 ## Proposed Calendar reconciliation for #19
 

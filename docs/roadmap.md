@@ -258,7 +258,7 @@ Automation can reduce friction after the app has reliable user behavior and care
 
 ## Recommended Implementation Order
 
-1. Review the #18 reminder engine on an isolated, migrated preview and schedule the separately approved production migration.
+1. Complete preview QA and review #18. The approved production migration is applied.
 2. After #18 acceptance, implement #19 Calendar reconciliation, followed by campaign slices #20 through #23.
 3. Later: health support, richer knowledge, smarter automation, and Outlook sync.
 
