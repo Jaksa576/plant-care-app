@@ -1,6 +1,6 @@
 import type { PlantRecord, WateringEventRecord, WateringReminderRecord } from "@/lib/plants/types";
+import { calendarDate, calendarDayDifference } from "@/lib/watering/dates";
 import {
-  getDayDifference,
   getReminderAwareWateringScheduleState,
   type WateringScheduleState,
 } from "@/lib/watering/schedule";
@@ -30,30 +30,18 @@ export function getLatestWateringEventByPlantId(events: WateringEventRecord[]) {
       latestByPlantId.set(event.plant_id, event);
     }
   }
-
   return latestByPlantId;
-}
-
-export function getEnabledReminderByPlantId(reminders: WateringReminderRecord[]) {
-  const reminderByPlantId = new Map<string, WateringReminderRecord>();
-
-  for (const reminder of reminders) {
-    if (reminder.enabled && reminder.next_reminder_date) {
-      reminderByPlantId.set(reminder.plant_id, reminder);
-    }
-  }
-
-  return reminderByPlantId;
 }
 
 export function getDashboardPlants(
   plants: PlantRecord[],
   events: WateringEventRecord[],
   reminders: WateringReminderRecord[] = [],
-  today = new Date(),
+  today = calendarDate(),
+  timezone?: string | null,
 ) {
   const latestByPlantId = getLatestWateringEventByPlantId(events);
-  const reminderByPlantId = getEnabledReminderByPlantId(reminders);
+  const reminderByPlantId = new Map(reminders.map((reminder) => [reminder.plant_id, reminder]));
 
   return plants.map((plant) => {
     const latestWateringEvent = latestByPlantId.get(plant.id) ?? null;
@@ -63,20 +51,12 @@ export function getDashboardPlants(
       plant,
       latestWateringEvent,
       reminder,
-      schedule: getReminderAwareWateringScheduleState(
-        plant,
-        latestWateringEvent,
-        reminder,
-        today,
-      ),
+      schedule: getReminderAwareWateringScheduleState(plant, latestWateringEvent, reminder, today, timezone),
     };
   });
 }
 
-export function getWateringDashboardGroups(
-  plants: DashboardPlant[],
-  today = new Date(),
-): WateringDashboardGroups {
+export function getWateringDashboardGroups(plants: DashboardPlant[], today = calendarDate()): WateringDashboardGroups {
   const groups: WateringDashboardGroups = {
     overdue: [],
     dueToday: [],
@@ -86,35 +66,17 @@ export function getWateringDashboardGroups(
   };
 
   for (const item of plants) {
-    if (item.schedule.status === "overdue") {
-      groups.overdue.push(item);
-    }
-
-    if (item.schedule.status === "due-today" || item.schedule.status === "not-watered") {
-      groups.dueToday.push(item);
-    }
-
-    if (
-      item.schedule.status === "upcoming" &&
-      item.schedule.nextWateringDate &&
-      getDayDifference(today, item.schedule.nextWateringDate) <= DASHBOARD_WINDOW_DAYS
-    ) {
+    const { status, nextWateringDate, lastWateredOn } = item.schedule;
+    if (status === "overdue") groups.overdue.push(item);
+    if (status === "due-today" || status === "not-watered") groups.dueToday.push(item);
+    if (status === "upcoming" && nextWateringDate && calendarDayDifference(today, nextWateringDate) <= DASHBOARD_WINDOW_DAYS) {
       groups.upcoming.push(item);
     }
-
-    if (
-      item.latestWateringEvent &&
-      getDayDifference(new Date(item.latestWateringEvent.watered_at), today) <=
-        DASHBOARD_WINDOW_DAYS
-    ) {
+    if (lastWateredOn && calendarDayDifference(lastWateredOn, today) <= DASHBOARD_WINDOW_DAYS) {
       groups.recentlyWatered.push(item);
     }
-
-    if (item.schedule.status === "no-interval") {
-      groups.needsInterval.push(item);
-    }
+    if (status === "no-interval") groups.needsInterval.push(item);
   }
-
   return groups;
 }
 

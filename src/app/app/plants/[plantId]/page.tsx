@@ -33,6 +33,9 @@ import { SignOutButton } from "@/components/sign-out-button";
 import { StatusPill } from "@/components/status-pill";
 import { WateringReminderPanel } from "@/components/watering-reminder-form";
 import { getAuthState } from "@/lib/auth";
+import { getGoogleCalendarConfig } from "@/lib/env";
+import { googleCalendarConnectionStatus } from "@/lib/google-calendar/status";
+import { getWateringIntervalEditHref } from "@/lib/plants/forms";
 import { getGoogleCalendarConnection } from "@/lib/google-calendar/data";
 import { getPlantForUser } from "@/lib/plants/data";
 import { createPlantPhotoUrlMap } from "@/lib/plants/photos";
@@ -54,8 +57,12 @@ import { getReminderSummary } from "@/lib/reminders/schedule";
 import { listPlantRoomsForUser } from "@/lib/rooms/data";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { listWateringEventsForPlant } from "@/lib/watering/data";
+import { calendarDate } from "@/lib/watering/dates";
+import { getUserAppPreferencesForUser } from "@/lib/user-preferences/data";
 import {
   formatWateringHistoryDate,
+  getEffectiveReminderDate,
+  getOpenOccurrenceId,
   getReminderAwareWateringScheduleState,
   type WateringScheduleState,
 } from "@/lib/watering/schedule";
@@ -68,6 +75,7 @@ type PlantProfilePageProps = {
     created?: string;
     updated?: string;
     photo?: string;
+    reminderSetup?: string;
     archiveError?: string;
   }>;
 };
@@ -100,9 +108,11 @@ function MissingField({ children }: { children: React.ReactNode }) {
 function WateringHistorySection({
   events,
   showError,
+  timezone,
 }: {
   events: WateringEventRecord[];
   showError: boolean;
+  timezone: string | null;
 }) {
   return (
     <section className="rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[color:var(--surface-strong)] p-5 sm:p-6">
@@ -133,7 +143,7 @@ function WateringHistorySection({
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold">Watered</p>
                 <p className="mt-0.5 text-xs leading-5 text-[color:var(--muted)]">
-                  {formatWateringHistoryDate(event.watered_at)}
+                  {formatWateringHistoryDate(event, timezone)}
                 </p>
               </div>
               <ChevronRightIcon className="h-4 w-4 text-[color:var(--muted)]" />
@@ -155,6 +165,8 @@ function PlantProfile({
   reminderError,
   googleCalendarConnection,
   roomLabel,
+  today,
+  timezone,
 }: {
   plant: PlantRecord;
   schedule: WateringScheduleState;
@@ -165,12 +177,15 @@ function PlantProfile({
   reminderError: boolean;
   googleCalendarConnection: GoogleCalendarConnectionRecord | null;
   roomLabel: string;
+  today: string;
+  timezone: string | null;
 }) {
   const primaryLabel = getPlantPrimaryLabel(plant);
   const secondaryLabel = getPlantSecondaryLabel(plant);
   const intervalLabel = getWateringIntervalLabel(plant);
-  const reminderSummary = getReminderSummary(reminder, plant, wateringEvents[0] ?? null);
-  const hasActiveReminderDate = Boolean(reminder?.enabled && reminder.next_reminder_date);
+  const reminderSummary = getReminderSummary(reminder, plant, wateringEvents[0] ?? null, today, timezone);
+  const hasActiveReminderDate = Boolean(getEffectiveReminderDate(plant, reminder));
+  const reminderRevision = reminder?.revision ?? null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -210,8 +225,9 @@ function PlantProfile({
               </div>
 
               <PlantDetailActions
+                waterContext={{ scope: `${plant.user_id}/${plant.id}`, occurrenceId: getOpenOccurrenceId(reminder) }}
                 waterAction={markWateredAction.bind(null, plant.id)}
-                snoozeAction={snoozeWateringReminderAction.bind(null, plant.id)}
+                snoozeAction={snoozeWateringReminderAction.bind(null, plant.id, reminderRevision)}
                 canSnooze={hasActiveReminderDate}
               />
             </div>
@@ -274,7 +290,7 @@ function PlantProfile({
         ) : null}
       </section>
 
-      <WateringHistorySection events={wateringEvents} showError={wateringStateError} />
+      <WateringHistorySection events={wateringEvents} showError={wateringStateError} timezone={timezone} />
 
       <section className="grid gap-5 lg:grid-cols-2">
         <div className="rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[color:var(--surface-strong)] p-5 sm:p-6">
@@ -305,6 +321,9 @@ function PlantProfile({
       <div id="watering-reminder">
         <WateringReminderPanel
           enabled={Boolean(reminder?.enabled)}
+          canSnooze={hasActiveReminderDate}
+          resumeRecurring={reminderSummary.resumeRecurring}
+          completed={Boolean(reminder?.reminder_mode === "fixed_schedule" && reminder.occurrence_completed_at)}
           summaryLabel={reminderSummary.label}
           helperText={
             reminderError
@@ -315,10 +334,11 @@ function PlantProfile({
           dateInputValue={reminderSummary.dateInputValue}
           mode={reminderSummary.mode}
           canUseReminderTiming={Boolean(plant.watering_interval_days)}
-          googleCalendarConnected={Boolean(googleCalendarConnection)}
-          saveAction={saveWateringReminderAction.bind(null, plant.id)}
-          disableAction={disableWateringReminderAction.bind(null, plant.id)}
-          snoozeAction={snoozeWateringReminderAction.bind(null, plant.id)}
+          calendarStatus={googleCalendarConnectionStatus(Boolean(getGoogleCalendarConfig()), googleCalendarConnection).label}
+          wateringIntervalHref={getWateringIntervalEditHref(plant.id)}
+          saveAction={saveWateringReminderAction.bind(null, plant.id, reminderRevision)}
+          disableAction={disableWateringReminderAction.bind(null, plant.id, reminderRevision)}
+          snoozeAction={snoozeWateringReminderAction.bind(null, plant.id, reminderRevision)}
         />
       </div>
     </div>
@@ -326,7 +346,7 @@ function PlantProfile({
 }
 
 export default async function PlantProfilePage({ params, searchParams }: PlantProfilePageProps) {
-  const [{ plantId }, { created, updated, photo, archiveError }, authState] = await Promise.all([
+  const [{ plantId }, { created, updated, photo, reminderSetup, archiveError }, authState] = await Promise.all([
     params,
     searchParams,
     getAuthState(),
@@ -362,11 +382,16 @@ export default async function PlantProfilePage({ params, searchParams }: PlantPr
     ? await getGoogleCalendarConnection(supabase, authState.user.id)
     : null;
   const wateringEvents = wateringResult?.data ?? [];
+  const preferences = await getUserAppPreferencesForUser(supabase, authState.user.id);
+  const timezone = preferences.data?.watering_timezone ?? null;
+  const today = calendarDate(new Date(), timezone);
   const schedule = plant
     ? getReminderAwareWateringScheduleState(
         plant,
         wateringEvents[0] ?? null,
         reminderResult?.data ?? null,
+        today,
+        timezone,
       )
     : null;
   const photoUrls = plant ? await createPlantPhotoUrlMap(supabase, [plant]) : {};
@@ -407,6 +432,18 @@ export default async function PlantProfilePage({ params, searchParams }: PlantPr
           </div>
         ) : null}
 
+        {created === "1" && reminderSetup === "unconfirmed" && plant && !reminderResult?.data ? (
+          <div role="status" className="rounded-[1.75rem] border border-amber-200 bg-amber-50 px-5 py-4">
+            <StatusPill tone="warning">Reminder needs attention</StatusPill>
+            <p className="mt-3 text-sm leading-7 text-amber-950/80">
+              Your plant was saved. We couldn&apos;t confirm its watering reminder.
+            </p>
+            <Link href="#watering-reminder" className="mt-2 inline-block text-sm font-semibold underline">
+              Review watering reminder
+            </Link>
+          </div>
+        ) : null}
+
         {updated === "1" ? (
           <div className="rounded-[1.75rem] border border-emerald-200 bg-emerald-50 px-5 py-4">
             <StatusPill tone="success">Changes saved</StatusPill>
@@ -443,13 +480,15 @@ export default async function PlantProfilePage({ params, searchParams }: PlantPr
             <PlantProfile
               plant={plant}
               schedule={schedule}
-              wateringStateError={Boolean(wateringResult?.error)}
+              wateringStateError={Boolean(wateringResult?.error || preferences.error)}
               wateringEvents={wateringEvents}
               photoUrl={photoUrls[plant.id]}
               reminder={reminderResult?.data ?? null}
               reminderError={Boolean(reminderResult?.error)}
               googleCalendarConnection={googleCalendarConnectionResult?.data ?? null}
               roomLabel={roomLabel}
+              today={today}
+              timezone={timezone}
             />
             <ArchivePlantForm
               action={archivePlantAction.bind(

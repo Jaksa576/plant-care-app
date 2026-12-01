@@ -18,6 +18,8 @@ import { listWateringRemindersForUser } from "@/lib/reminders/data";
 import { listPlantRoomsForUser } from "@/lib/rooms/data";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getDashboardPlants, type DashboardPlant } from "@/lib/watering/dashboard";
+import { calendarDate } from "@/lib/watering/dates";
+import { getUserAppPreferencesForUser } from "@/lib/user-preferences/data";
 import { listWateringEventsForUser } from "@/lib/watering/data";
 
 function getStatusClass(status: DashboardPlant["schedule"]["status"]) {
@@ -116,18 +118,22 @@ export default async function PlantsPage() {
     redirect("/login?missingEnv=1");
   }
 
-  const [plantsResult, wateringEventsResult, remindersResult, roomsResult] = await Promise.all([
+  const [plantsResult, wateringEventsResult, remindersResult, roomsResult, preferencesResult] = await Promise.all([
     listPlantsForUser(supabase, authState.user.id),
     listWateringEventsForUser(supabase, authState.user.id),
     listWateringRemindersForUser(supabase, authState.user.id),
     listPlantRoomsForUser(supabase, authState.user.id),
+    getUserAppPreferencesForUser(supabase, authState.user.id),
   ]);
   const plants = plantsResult.data ?? [];
   const photoUrls = await createPlantPhotoUrlMap(supabase, plants);
+  const timezone = preferencesResult.data?.watering_timezone ?? null;
   const dashboardPlants = getDashboardPlants(
     plants,
     wateringEventsResult.data ?? [],
     remindersResult.data ?? [],
+    calendarDate(new Date(), timezone),
+    timezone,
   );
   const roomNames = createRoomNameMap(roomsResult.data ?? []);
   const roomGroups = groupDashboardPlantsByRoom(dashboardPlants, roomNames);

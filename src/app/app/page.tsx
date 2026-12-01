@@ -38,7 +38,8 @@ import {
   getWateringDashboardGroups,
   type DashboardPlant,
 } from "@/lib/watering/dashboard";
-import { formatWateringHistoryDate } from "@/lib/watering/schedule";
+import { calendarDate, formatCalendarDate } from "@/lib/watering/dates";
+import { formatWateringHistoryDate, getEffectiveReminderDate, getOpenOccurrenceId } from "@/lib/watering/schedule";
 import { listWateringEventsForUser } from "@/lib/watering/data";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -46,6 +47,7 @@ import { redirect } from "next/navigation";
 type AppPageProps = {
   searchParams: Promise<{
     archived?: string;
+    calendarWarning?: string;
   }>;
 };
 
@@ -56,28 +58,6 @@ type SetupChecklistItem = {
   icon: React.ReactNode;
 };
 
-function formatTodayDate() {
-  return new Intl.DateTimeFormat("en", {
-    month: "long",
-    day: "numeric",
-  }).format(new Date());
-}
-
-function getGuidanceLabel(item: DashboardPlant) {
-  if (item.reminder) {
-    return item.reminder.reminder_mode === "fixed_schedule"
-      ? "Fixed reminder"
-      : "After-watering reminder";
-  }
-
-  if (item.plant.watering_interval_days) {
-    return `Every ${item.plant.watering_interval_days} day${
-      item.plant.watering_interval_days === 1 ? "" : "s"
-    }`;
-  }
-
-  return "No interval yet";
-}
 
 function getStatusTone(status: DashboardPlant["schedule"]["status"]) {
   if (status === "overdue") {
@@ -193,6 +173,8 @@ function TodayPlantRow({
   const primaryLabel = getPlantPrimaryLabel(item.plant);
   const secondaryLabel = getPlantSecondaryLabel(item.plant);
   const statusClass = getStatusTone(item.schedule.status);
+  const effectiveDate = getEffectiveReminderDate(item.plant, item.reminder);
+  const originalDate = item.reminder?.original_due_date;
 
   return (
     <article className="grid grid-cols-[auto_1fr_auto] gap-3 border-b border-[color:var(--border-soft)] py-4 last:border-b-0">
@@ -221,29 +203,27 @@ function TodayPlantRow({
           {item.schedule.nextWateringLabel}
         </p>
         <p className="mt-1 text-xs leading-5 text-[color:var(--muted)]">
-          {getGuidanceLabel(item)}
+          {item.schedule.helperText}
+          {effectiveDate && originalDate && effectiveDate !== originalDate ? ` Original due ${formatCalendarDate(originalDate)}.` : ""}
         </p>
       </div>
 
       <div className="flex shrink-0 items-start gap-2">
-        <TodayWaterButton action={markWateredAction.bind(null, item.plant.id)} />
-        {item.reminder ? (
-          <TodaySnoozeButton
-            action={snoozeWateringReminderAction.bind(null, item.plant.id)}
-          />
-        ) : (
-          <TodaySnoozeButton
-            action={snoozeWateringReminderAction.bind(null, item.plant.id)}
-            disabled
-          />
-        )}
+        <TodayWaterButton
+          context={{ scope: `${item.plant.user_id}/${item.plant.id}`, occurrenceId: getOpenOccurrenceId(item.reminder) }}
+          action={markWateredAction.bind(null, item.plant.id)}
+        />
+        <TodaySnoozeButton
+          action={snoozeWateringReminderAction.bind(null, item.plant.id, item.reminder?.revision ?? null)}
+          disabled={!effectiveDate}
+        />
       </div>
     </article>
   );
 }
 
 export default async function AppPage({ searchParams }: AppPageProps) {
-  const [authState, { archived }] = await Promise.all([
+  const [authState, { archived, calendarWarning }] = await Promise.all([
     getAuthState(),
     searchParams,
   ]);
@@ -289,12 +269,17 @@ export default async function AppPage({ searchParams }: AppPageProps) {
   }
 
   const photoUrls = await createPlantPhotoUrlMap(supabase, plants);
+  const timezone = preferencesResult.data?.watering_timezone ?? null;
+  const today = calendarDate(new Date(), timezone);
+  const todayLabel = formatCalendarDate(today);
   const dashboardPlants = getDashboardPlants(
     plants,
     wateringEventsResult.data ?? [],
     remindersResult.data ?? [],
+    today,
+    timezone,
   );
-  const dashboardGroups = getWateringDashboardGroups(dashboardPlants);
+  const dashboardGroups = getWateringDashboardGroups(dashboardPlants, today);
   const attentionCount = getDashboardAttentionCount(dashboardGroups);
   const needsWaterPlants = [...dashboardGroups.overdue, ...dashboardGroups.dueToday];
   const roomNames = createRoomNameMap(roomsResult.data ?? []);
@@ -339,7 +324,7 @@ export default async function AppPage({ searchParams }: AppPageProps) {
     <AppShell
       userEmail={authState.user.email ?? "Signed-in user"}
       title="Today"
-      subtitle={`${formatTodayDate()} - water what needs care, then move on with your day.`}
+      subtitle={`${todayLabel} - water what needs care, then move on with your day.`}
       actions={<SignOutButton />}
       showAddPlantAction={false}
     >
@@ -347,6 +332,7 @@ export default async function AppPage({ searchParams }: AppPageProps) {
         {archived === "1" ? (
           <div className="rounded-[1.75rem] border border-emerald-200 bg-emerald-50 px-5 py-4">
             <StatusPill tone="success">Plant archived</StatusPill>
+            {calendarWarning === "1" ? <p className="mt-2 text-sm">Google Calendar could not be updated.</p> : null}
             <p className="mt-3 text-sm leading-7 text-emerald-950/80">
               The plant is hidden from your default collection view and can stay out of the
               way without being hard-deleted.
@@ -358,7 +344,7 @@ export default async function AppPage({ searchParams }: AppPageProps) {
           <div className="flex items-end justify-between gap-4">
             <div>
               <p className="text-sm font-semibold text-[color:var(--muted)]">
-                {formatTodayDate()}
+                {todayLabel}
               </p>
               <h2 className="mt-1 text-3xl font-semibold leading-tight">Today</h2>
             </div>
@@ -525,7 +511,7 @@ export default async function AppPage({ searchParams }: AppPageProps) {
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-semibold">{primaryLabel} watered</p>
                           <p className="mt-0.5 text-xs text-[color:var(--muted)]">
-                            {formatWateringHistoryDate(event.watered_at)}
+                            {formatWateringHistoryDate(event, timezone)}
                           </p>
                         </div>
                         <ChevronRightIcon className="h-4 w-4 text-[color:var(--muted)]" />

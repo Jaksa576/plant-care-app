@@ -13,13 +13,17 @@ const emptyReminderState: WateringReminderState = {
 
 type WateringReminderPanelProps = {
   enabled: boolean;
+  canSnooze: boolean;
+  completed: boolean;
+  resumeRecurring: boolean;
   summaryLabel: string;
   helperText: string;
   previewText: string;
   dateInputValue: string;
   mode: "after_watering" | "fixed_schedule";
   canUseReminderTiming: boolean;
-  googleCalendarConnected: boolean;
+  calendarStatus: string;
+  wateringIntervalHref: string;
   saveAction: (state: WateringReminderState, formData: FormData) => Promise<WateringReminderState>;
   disableAction: (
     state: WateringReminderState,
@@ -65,13 +69,17 @@ function ReminderMessage({
 
 export function WateringReminderPanel({
   enabled,
+  canSnooze,
+  completed,
+  resumeRecurring,
   summaryLabel,
   helperText,
   previewText,
   dateInputValue,
   mode,
   canUseReminderTiming,
-  googleCalendarConnected,
+  calendarStatus,
+  wateringIntervalHref,
   saveAction,
   disableAction,
   snoozeAction,
@@ -100,8 +108,8 @@ export function WateringReminderPanel({
   return (
     <section className="rounded-[2rem] border border-[color:var(--border)] bg-[color:var(--surface-strong)] p-6 shadow-[var(--shadow)] sm:p-8">
       <div className="flex flex-col gap-3">
-        <StatusPill tone={enabled ? "success" : "default"}>
-          {enabled ? "Reminder on" : "Reminder off"}
+        <StatusPill tone={enabled && !completed ? "success" : "default"}>
+          {!enabled ? "Reminder off" : completed ? "Completed" : "Reminder on"}
         </StatusPill>
         <h3 className="text-2xl font-semibold">Watering reminder</h3>
         <p className="text-lg font-semibold">{summaryLabel}</p>
@@ -113,12 +121,14 @@ export function WateringReminderPanel({
         <div className="mt-1 flex flex-col gap-2 rounded-[1rem] border border-[color:var(--border-soft)] bg-white/75 px-4 py-3 text-sm leading-6 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="font-semibold text-[color:var(--foreground)]">
-              Google Calendar: {googleCalendarConnected ? "connected" : "not connected"}
+              Google Calendar: {calendarStatus.toLowerCase()}
             </p>
-            <p className="text-[color:var(--muted)]">Managed in Settings.</p>
+            {calendarStatus === "Needs attention" ? (
+              <p className="text-[color:var(--attention)]">Review the connection in Settings.</p>
+            ) : null}
           </div>
           <Link
-            href="/app/settings"
+            href="/app/settings#google-calendar"
             className="inline-flex min-h-[var(--tap-target)] w-fit items-center justify-center rounded-full border border-[color:var(--border)] bg-white px-4 py-2 text-sm font-semibold transition hover:bg-[color:var(--accent-soft)]"
           >
             Manage in Settings
@@ -161,11 +171,11 @@ export function WateringReminderPanel({
                 className="mt-1"
               />
               <span>
-                <span className="block font-semibold">After I water</span>
+                <span className="block font-semibold">Recurring after watering</span>
                 <span className="text-[color:var(--muted)]">
                   {canUseReminderTiming
                     ? "Recalculate from the latest watering date."
-                    : "Add a watering interval in plant details to use this mode."}
+                    : "Set a watering interval to use this mode."}
                 </span>
               </span>
             </label>
@@ -179,19 +189,26 @@ export function WateringReminderPanel({
                 className="mt-1"
               />
               <span>
-                <span className="block font-semibold">Fixed schedule</span>
+                <span className="block font-semibold">One-time reminder</span>
                 <span className="text-[color:var(--muted)]">
-                  Keep this next date when you water early.
+                  Watering on or after the original due date completes this reminder.
                 </span>
               </span>
             </label>
           </fieldset>
+          <Link
+            href={wateringIntervalHref}
+            className="inline-flex min-h-[var(--tap-target)] w-fit items-center text-sm font-semibold text-[color:var(--accent-ink)] underline"
+          >
+            {canUseReminderTiming ? "Edit watering interval" : "Set watering interval"}
+          </Link>
           <label className="flex max-w-sm flex-col gap-2 text-sm font-semibold text-[color:var(--foreground)]">
             Next reminder date
             <input
               type="date"
               name="nextReminderDate"
               defaultValue={dateInputValue}
+              key={dateInputValue}
               className="rounded-[1rem] border border-[color:var(--border)] bg-white px-4 py-3 text-base font-normal outline-none transition focus:border-[color:var(--accent)]"
             />
           </label>
@@ -200,14 +217,9 @@ export function WateringReminderPanel({
             disabled={savePending}
             className="inline-flex w-fit items-center justify-center rounded-full bg-[color:var(--accent)] px-5 py-3 text-sm font-semibold text-white transition active:scale-[0.98] hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {savePending ? "Saving..." : enabled ? "Update reminder" : "Turn reminder on"}
+            {savePending ? "Saving..." : resumeRecurring && effectiveSelectedMode === "after_watering" ? "Resume recurring reminder" : completed ? "Schedule reminder" : enabled ? "Update reminder" : "Turn reminder on"}
           </button>
-          {!canUseReminderTiming ? (
-            <p className="text-sm leading-7 text-[color:var(--muted)]">
-              Fixed schedule can still be saved. Add a watering interval in plant details to enable
-              after-watering reminders.
-            </p>
-          ) : null}
+
         </form>
 
         {enabled ? (
@@ -216,7 +228,7 @@ export function WateringReminderPanel({
               <input type="hidden" name="snoozeDays" value="1" />
               <button
                 type="submit"
-                disabled={snoozePending}
+                disabled={snoozePending || !canSnooze}
                 className="inline-flex w-fit items-center justify-center rounded-full border border-[color:var(--border)] bg-white/80 px-4 py-2 text-sm font-semibold transition active:scale-[0.98] hover:bg-[color:var(--accent-soft)] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Snooze 1 day
@@ -226,7 +238,7 @@ export function WateringReminderPanel({
               <input type="hidden" name="snoozeDays" value="3" />
               <button
                 type="submit"
-                disabled={snoozePending}
+                disabled={snoozePending || !canSnooze}
                 className="inline-flex w-fit items-center justify-center rounded-full border border-[color:var(--border)] bg-white/80 px-4 py-2 text-sm font-semibold transition active:scale-[0.98] hover:bg-[color:var(--accent-soft)] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Snooze 3 days

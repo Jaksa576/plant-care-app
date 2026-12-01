@@ -5,12 +5,8 @@ import { useActionState } from "react";
 
 import type { WateringReminderState } from "@/app/app/plants/actions";
 import { AlarmClockIcon, BellIcon, DropletIcon } from "@/components/icons";
-import type { MarkWateredState } from "@/components/mark-watered-form";
-
-const emptyWateredState: MarkWateredState = {
-  status: "idle",
-  message: null,
-};
+import { useWateringForm, type WateringFormContext } from "@/components/mark-watered-form";
+import type { MarkWateredState, WateringSubmission } from "@/lib/watering/submission";
 
 const emptyReminderState: WateringReminderState = {
   status: "idle",
@@ -18,20 +14,20 @@ const emptyReminderState: WateringReminderState = {
 };
 
 type PlantDetailActionsProps = {
-  waterAction: (state: MarkWateredState, formData: FormData) => Promise<MarkWateredState>;
+  waterContext: WateringFormContext;
+  waterAction: (submission: WateringSubmission) => Promise<MarkWateredState>;
   snoozeAction: (state: WateringReminderState, formData: FormData) => Promise<WateringReminderState>;
   canSnooze: boolean;
 };
 
 export function PlantDetailActions({
+  waterContext,
   waterAction,
   snoozeAction,
   canSnooze,
 }: PlantDetailActionsProps) {
-  const [waterState, waterFormAction, waterPending] = useActionState(
-    waterAction,
-    emptyWateredState,
-  );
+  const { state: waterState, formAction: waterFormAction, isPending: waterPending, isRetry } =
+    useWateringForm(waterContext, waterAction);
   const [snoozeState, snoozeFormAction, snoozePending] = useActionState(
     snoozeAction,
     emptyReminderState,
@@ -46,7 +42,7 @@ export function PlantDetailActions({
           className="flex min-h-16 w-full flex-col items-center justify-center gap-1 rounded-2xl bg-[color:var(--accent)] px-3 py-3 text-sm font-semibold text-white shadow-[0_10px_22px_rgba(46,125,83,0.22)] transition hover:opacity-95 disabled:cursor-not-allowed disabled:bg-[color:var(--sage)] disabled:text-white disabled:opacity-70"
         >
           <DropletIcon className="h-5 w-5" />
-          {waterPending ? "Saving" : "Water now"}
+          {waterPending ? "Saving" : isRetry ? "Retry watering" : "Water now"}
         </button>
       </form>
 

@@ -81,7 +81,7 @@ This document tracks product sequencing and slice status. Stable product directi
 ### Planned
 
 - The Nunito Sans fix passed the Vercel check and merged in [PR #25](https://github.com/Jaksa576/plant-care-app/pull/25).
-- [Supabase migration reconciliation (#26)](https://github.com/Jaksa576/plant-care-app/issues/26) has a rehearsed [migration baseline](supabase-migration-reconciliation.md). PR #27 merged the baseline, and production verification confirmed all 11 ledger versions are aligned. The migration prerequisite for the [completion-based reminder engine (#18)](https://github.com/Jaksa576/plant-care-app/issues/18) is satisfied. The campaign tracks Calendar reconciliation, Web Push, settings and staged release.
+- [Supabase migration reconciliation (#26)](https://github.com/Jaksa576/plant-care-app/issues/26) has a rehearsed [migration baseline](supabase-migration-reconciliation.md). PR #27 merged the baseline, PR #28 recorded all 11 aligned production versions, and #26 is closed. The migration prerequisite for the [completion-based reminder engine (#18)](https://github.com/Jaksa576/plant-care-app/issues/18) is satisfied. The campaign tracks Calendar reconciliation, Web Push, settings and staged release.
 - [Issue #13](https://github.com/Jaksa576/plant-care-app/issues/13) production identification QA remains an independent release gate after merged PRs #14 and #16.
 
 ### Deferred
@@ -258,8 +258,8 @@ Automation can reduce friction after the app has reliable user behavior and care
 
 ## Recommended Implementation Order
 
-1. Review and manually merge PR #28 and close #26. The production ledger repair is verified.
-2. Follow the Smart Watering Reminders campaign sequence from #18 through #23.
+1. Complete preview QA and review #18. The approved production migration is applied.
+2. After #18 acceptance, implement #19 Calendar reconciliation, followed by campaign slices #20 through #23.
 3. Later: health support, richer knowledge, smarter automation, and Outlook sync.
 
 This order keeps future work grounded in the implemented watering-first loop instead of adding unapproved scope.

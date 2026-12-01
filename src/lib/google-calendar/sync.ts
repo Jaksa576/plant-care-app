@@ -10,6 +10,7 @@ import {
   upsertGoogleCalendarEventLink,
 } from "@/lib/google-calendar/data";
 import { decryptText } from "@/lib/google-calendar/crypto";
+import { GOOGLE_TOKEN_READ_ERROR } from "@/lib/google-calendar/status";
 import {
   createGoogleCalendarEvent,
   deleteGoogleCalendarEvent,
@@ -18,11 +19,12 @@ import {
 } from "@/lib/google-calendar/google";
 import { getPlantPrimaryLabel } from "@/lib/plants/presenters";
 import type { PlantRecord, WateringReminderRecord } from "@/lib/plants/types";
+import { getEffectiveReminderDate } from "@/lib/watering/schedule";
 
 type CalendarSyncClient = SupabaseClient;
 
 export type CalendarSyncResult = {
-  status: "success" | "error" | "not_configured" | "not_connected" | "not_ready";
+  status: "success" | "error" | "needs_attention" | "not_configured" | "not_connected" | "not_ready";
   message: string;
 };
 
@@ -39,7 +41,7 @@ async function getGoogleAccessTokenForConnection(
   userId: string,
 ): Promise<
   | { accessToken: string; calendarId: string; error: null }
-  | { accessToken: null; calendarId: string | null; error: string }
+  | { accessToken: null; calendarId: string | null; error: string; needsAttention?: true }
 > {
   const config = getGoogleCalendarConfig();
 
@@ -75,13 +77,14 @@ async function getGoogleAccessTokenForConnection(
   } catch {
     await updateGoogleCalendarConnectionSyncStatus(supabase, userId, {
       status: "error",
-      error: "Stored Google token could not be read.",
+      error: GOOGLE_TOKEN_READ_ERROR,
     });
 
     return {
       accessToken: null,
       calendarId: connection.calendar_id,
-      error: "Google Calendar needs to be reconnected before this reminder can sync.",
+      error: "Google Calendar could not open the saved connection. Review the connection in Settings.",
+      needsAttention: true,
     };
   }
 
@@ -131,7 +134,8 @@ export async function syncWateringReminderToGoogleCalendar(
     };
   }
 
-  if (!reminder?.enabled || !reminder.next_reminder_date) {
+  const reminderDate = getEffectiveReminderDate(plant, reminder);
+  if (!reminder || !reminderDate) {
     return {
       status: "not_ready",
       message: "Turn on a Plant Care watering reminder with a next date before syncing.",
@@ -140,12 +144,10 @@ export async function syncWateringReminderToGoogleCalendar(
 
   const accessTokenResult = await getGoogleAccessTokenForConnection(supabase, userId);
 
-  if (accessTokenResult.error || !accessTokenResult.accessToken) {
-    const message = accessTokenResult.error ?? "Google Calendar is unavailable right now.";
-
+  if (accessTokenResult.error !== null) {
     return {
-      status: message.startsWith("Connect") ? "not_connected" : "error",
-      message,
+      status: accessTokenResult.needsAttention ? "needs_attention" : accessTokenResult.error.startsWith("Connect") ? "not_connected" : "error",
+      message: accessTokenResult.error,
     };
   }
 
@@ -160,7 +162,7 @@ export async function syncWateringReminderToGoogleCalendar(
     eventId: existingLink?.google_event_id,
     title: `Water ${getPlantPrimaryLabel(plant)}`,
     description: getEventDescription(),
-    date: reminder.next_reminder_date,
+    date: reminderDate,
   };
   const eventResult = existingLink
     ? await updateGoogleCalendarEvent(accessTokenResult.accessToken, calendarId, eventInput)
@@ -235,16 +237,16 @@ export async function removeWateringReminderFromGoogleCalendar(
 
   const accessTokenResult = await getGoogleAccessTokenForConnection(supabase, userId);
 
-  if (accessTokenResult.error || !accessTokenResult.accessToken) {
+  if (accessTokenResult.error !== null) {
     await updateGoogleCalendarEventLinkStatus(supabase, userId, reminderId, {
       status: "cleanup_warning",
       error: accessTokenResult.error ?? "Google Calendar is unavailable right now.",
     });
 
     return {
-      status: "error",
-      message:
-        "Plant Care reminder changed, but Google Calendar cleanup needs another sync attempt.",
+      status: accessTokenResult.needsAttention ? "needs_attention" : "error",
+      message: accessTokenResult.needsAttention ? accessTokenResult.error
+        : "Plant Care reminder changed, but Google Calendar cleanup needs another sync attempt.",
     };
   }
 

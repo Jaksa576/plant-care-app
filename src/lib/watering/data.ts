@@ -89,29 +89,39 @@ export async function listWateringEventsForUser(
   };
 }
 
-export async function createWateringEventForPlant(
-  supabase: WateringClient,
-  userId: string,
-  plantId: string,
-): Promise<PlantQueryResult<WateringEventRecord>> {
-  const { data, error } = await supabase
-    .from("watering_events")
-    .insert({
-      plant_id: plantId,
-      user_id: userId,
-    })
-    .select("*")
-    .single();
+export type WateringTransition = {
+  event_id: string;
+  kind: "recorded" | "advanced" | "kept_one_time" | "completed_one_time" | "needs_interval";
+  next_date: string | null;
+  watered_on: string;
+  reminder_id: string | null;
+  revision: number | null;
+  replayed: boolean;
+};
 
-  if (error) {
-    return {
-      data: null,
-      error: getWateringErrorMessage("Could not record watering. Please try again.", error),
-    };
+export async function recordPlantWatering(
+  supabase: WateringClient,
+  plantId: string,
+  requestId: string,
+  expectedOccurrence: string | null,
+  instant: Date,
+  wateredOn: string | null,
+  timezone: string | null,
+): Promise<PlantQueryResult<WateringTransition>> {
+  const { data, error } = await supabase.rpc("record_plant_watering", {
+    p_plant_id: plantId,
+    p_request_id: requestId,
+    p_expected_occurrence: expectedOccurrence,
+    p_watered_at: instant.toISOString(),
+    p_watered_on: wateredOn,
+    p_timezone: timezone,
+  });
+
+  if (error || !data) {
+    return { data: null, error: error?.code === "40001"
+      ? "Your watering date context changed. Please try again."
+      : "Could not confirm watering. Please retry." };
   }
 
-  return {
-    data: data as WateringEventRecord,
-    error: null,
-  };
+  return { data: data as WateringTransition, error: null };
 }

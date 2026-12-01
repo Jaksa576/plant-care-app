@@ -8,6 +8,7 @@ export type UserAppPreferencesRecord = {
   onboarding_completed_at: string | null;
   setup_checklist_dismissed_at: string | null;
   default_new_plant_reminders_enabled: boolean | null;
+  watering_timezone: string | null;
   created_at: string;
   updated_at: string;
 };

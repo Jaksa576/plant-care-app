@@ -7,6 +7,7 @@ import type { GoogleCalendarActionState } from "@/app/app/integrations/google-ca
 import { CalendarIcon } from "@/components/icons";
 import { StatusPill } from "@/components/status-pill";
 import type { GoogleCalendarConnectionRecord } from "@/lib/plants/types";
+import { googleCalendarConnectionStatus } from "@/lib/google-calendar/status";
 
 const emptyGoogleCalendarState: GoogleCalendarActionState = {
   status: "idle",
@@ -15,6 +16,8 @@ const emptyGoogleCalendarState: GoogleCalendarActionState = {
 
 type GoogleCalendarSettingsPanelProps = {
   configured: boolean;
+  isPreview: boolean;
+  productionHost?: string;
   connection: GoogleCalendarConnectionRecord | null;
   linkedEventCount: number;
   latestEventSync: {
@@ -87,6 +90,8 @@ function CalendarActionMessage({ state }: { state: GoogleCalendarActionState }) 
 
 export function GoogleCalendarSettingsPanel({
   configured,
+  isPreview,
+  productionHost,
   connection,
   linkedEventCount,
   latestEventSync,
@@ -99,18 +104,17 @@ export function GoogleCalendarSettingsPanel({
   );
   const connected = Boolean(connection);
   const queryMessage = getQueryStatusMessage(queryStatus);
-  const statusLabel = !configured
-    ? "Not configured"
-    : connected
-      ? "Connected"
-      : "Not connected";
-  const statusTone = connected ? "success" : configured ? "default" : "warning";
+  const status = googleCalendarConnectionStatus(configured, connection);
+  const connectPath = "/app/integrations/google-calendar/connect";
+  const reconnectHref = isPreview
+    ? productionHost ? `https://${productionHost}${connectPath}` : null
+    : connectPath;
   const latestSyncDate =
     formatDate(connection?.last_synced_at ?? null) ?? formatDate(latestEventSync?.syncedAt ?? null);
   const syncIssue = connection?.last_sync_error ?? latestEventSync?.error ?? null;
 
   return (
-    <section className="rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[color:var(--surface-strong)] p-5">
+    <section id="google-calendar" className="scroll-mt-6 rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[color:var(--surface-strong)] p-5">
       <div className="flex items-start gap-3">
         <span className="mt-1 text-[color:var(--accent)]">
           <CalendarIcon className="h-5 w-5" />
@@ -118,7 +122,7 @@ export function GoogleCalendarSettingsPanel({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-semibold">Reminders & Calendar</h2>
-            <StatusPill tone={statusTone}>{statusLabel}</StatusPill>
+            <StatusPill tone={status.tone}>{status.label}</StatusPill>
           </div>
           <p className="mt-2 text-sm leading-6 text-[color:var(--muted)]">
             Plant Care reminders stay in Plant Care. Google Calendar is a one-way reflection
@@ -163,7 +167,13 @@ export function GoogleCalendarSettingsPanel({
                   )}
                 </span>
               </p>
-              {syncIssue ? <p className="text-amber-950">Sync note: {syncIssue}</p> : null}
+              {status.tokenUnreadable ? (
+                <p className="text-amber-950">
+                  Google Calendar couldn&apos;t open your saved connection. {isPreview
+                    ? "Try saving a reminder in the main app first. If it still needs attention, reconnect there using the same Google account."
+                    : "Save the reminder again here. If it still needs attention, reconnect using the same Google account to keep your existing reminder links."}
+                </p>
+              ) : syncIssue ? <p className="text-amber-950">Sync note: {syncIssue}</p> : null}
             </div>
           ) : (
             <p className="mt-5 text-sm leading-6 text-[color:var(--muted)]">
@@ -179,10 +189,19 @@ export function GoogleCalendarSettingsPanel({
           <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
             {configured && !connected ? (
               <Link
-                href="/app/integrations/google-calendar/connect"
+                href={connectPath}
                 className="inline-flex min-h-[var(--tap-target)] w-fit items-center justify-center rounded-full bg-[color:var(--accent)] px-5 py-3 text-sm font-semibold text-white transition hover:opacity-95"
               >
                 Connect Google Calendar
+              </Link>
+            ) : null}
+
+            {status.tokenUnreadable && reconnectHref ? (
+              <Link
+                href={reconnectHref}
+                className="inline-flex min-h-[var(--tap-target)] w-fit items-center justify-center rounded-full bg-[color:var(--accent)] px-5 py-3 text-sm font-semibold text-white transition hover:opacity-95"
+              >
+                {isPreview ? "Reconnect in the main app" : "Reconnect Google Calendar"}
               </Link>
             ) : null}
 

@@ -1,232 +1,89 @@
 import type { PlantRecord, WateringEventRecord, WateringReminderRecord } from "@/lib/plants/types";
+import { addCalendarDays, calendarDate, calendarDayDifference, formatCalendarDate, recordedWateringDate } from "@/lib/watering/dates";
 
-const DAY_IN_MS = 24 * 60 * 60 * 1000;
+type WateringPlant = Pick<PlantRecord, "watering_interval_days" | "archived_at">;
+type WateringEventDate = Pick<WateringEventRecord, "watered_at" | "watered_on">;
 
 export type WateringScheduleState = {
-  lastWateredAt: string | null;
+  lastWateredOn: string | null;
   lastWateredLabel: string;
-  nextWateringDate: Date | null;
+  nextWateringDate: string | null;
   nextWateringLabel: string;
   status: "no-interval" | "not-watered" | "upcoming" | "due-today" | "overdue";
   helperText: string;
 };
 
-function getLocalDayStart(date: Date) {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+export function getOpenOccurrenceId(reminder: WateringReminderRecord | null) {
+  return reminder?.enabled && !reminder.occurrence_completed_at ? reminder.occurrence_id : null;
 }
 
-function addDays(date: Date, days: number) {
-  const next = new Date(date);
-  next.setDate(next.getDate() + days);
-  return next;
+export function getEffectiveReminderDate(plant: WateringPlant, reminder: WateringReminderRecord | null) {
+  if (plant.archived_at || !reminder || !getOpenOccurrenceId(reminder)) return null;
+  if (reminder.reminder_mode === "after_watering" && !plant.watering_interval_days) return null;
+  return reminder.next_reminder_date;
 }
 
-export function getDayDifference(fromDate: Date, toDate: Date) {
-  const fromDay = getLocalDayStart(fromDate).getTime();
-  const toDay = getLocalDayStart(toDate).getTime();
-
-  return Math.round((toDay - fromDay) / DAY_IN_MS);
+/** Schedule eligibility only. Future delivery must also check push consent and device binding. */
+export function isWateringReminderDueForPush(
+  plant: WateringPlant,
+  reminder: WateringReminderRecord | null,
+  timezone: string | null,
+  now = new Date(),
+) {
+  const effectiveDate = getEffectiveReminderDate(plant, reminder);
+  return Boolean(timezone && effectiveDate && effectiveDate <= calendarDate(now, timezone));
 }
 
-function formatCalendarDate(date: Date) {
-  return new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-  }).format(date);
+export function formatWateringHistoryDate(event: WateringEventDate, timezone?: string | null) {
+  return formatCalendarDate(recordedWateringDate(event, timezone), true);
 }
 
-export function formatWateringHistoryDate(wateredAt: string) {
-  return new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(new Date(wateredAt));
-}
-
-export function formatLastWateredLabel(wateredAt: string | null, today = new Date()) {
-  if (!wateredAt) {
-    return "Not watered yet";
-  }
-
-  const wateredDate = new Date(wateredAt);
-  const daysAgo = getDayDifference(wateredDate, today);
-
-  if (daysAgo === 0) {
-    return "Watered today";
-  }
-
-  if (daysAgo === 1) {
-    return "Watered yesterday";
-  }
-
-  if (daysAgo > 1 && daysAgo < 7) {
-    return `Watered ${daysAgo} days ago`;
-  }
-
-  return `Watered ${formatCalendarDate(wateredDate)}`;
-}
-
-export function getWateringScheduleState(
-  plant: Pick<PlantRecord, "watering_interval_days">,
-  latestWateringEvent: Pick<WateringEventRecord, "watered_at"> | null,
-  today = new Date(),
-): WateringScheduleState {
-  const lastWateredAt = latestWateringEvent?.watered_at ?? null;
-  const lastWateredLabel = formatLastWateredLabel(lastWateredAt, today);
-
-  if (!plant.watering_interval_days) {
-    return {
-      lastWateredAt,
-      lastWateredLabel,
-      nextWateringDate: null,
-      nextWateringLabel: "No watering interval set yet",
-      status: "no-interval",
-      helperText: "You can still record watering. Add an interval later to see a next date.",
-    };
-  }
-
-  if (!lastWateredAt) {
-    return {
-      lastWateredAt,
-      lastWateredLabel,
-      nextWateringDate: null,
-      nextWateringLabel: "No watering recorded yet",
-      status: "not-watered",
-      helperText: `Mark watered to start using the ${plant.watering_interval_days}-day interval.`,
-    };
-  }
-
-  const nextWateringDate = addDays(new Date(lastWateredAt), plant.watering_interval_days);
-  const daysUntilDue = getDayDifference(today, nextWateringDate);
-
-  if (daysUntilDue < 0) {
-    const overdueDays = Math.abs(daysUntilDue);
-
-    return {
-      lastWateredAt,
-      lastWateredLabel,
-      nextWateringDate,
-      nextWateringLabel: `Overdue by ${overdueDays} day${overdueDays === 1 ? "" : "s"}`,
-      status: "overdue",
-      helperText: `Based on your ${plant.watering_interval_days}-day interval.`,
-    };
-  }
-
-  if (daysUntilDue === 0) {
-    return {
-      lastWateredAt,
-      lastWateredLabel,
-      nextWateringDate,
-      nextWateringLabel: "Due today",
-      status: "due-today",
-      helperText: `Based on your ${plant.watering_interval_days}-day interval.`,
-    };
-  }
-
-  if (daysUntilDue === 1) {
-    return {
-      lastWateredAt,
-      lastWateredLabel,
-      nextWateringDate,
-      nextWateringLabel: "Due tomorrow",
-      status: "upcoming",
-      helperText: `Based on your ${plant.watering_interval_days}-day interval.`,
-    };
-  }
-
-  return {
-    lastWateredAt,
-    lastWateredLabel,
-    nextWateringDate,
-    nextWateringLabel: `Due in ${daysUntilDue} days`,
-    status: "upcoming",
-    helperText: `Based on your ${plant.watering_interval_days}-day interval.`,
-  };
-}
-
-function getLocalDateFromDateValue(dateValue: string) {
-  const [year, month, day] = dateValue.split("-").map(Number);
-  return new Date(year, month - 1, day);
-}
-
-function getReminderScheduleState(
-  reminder: Pick<WateringReminderRecord, "next_reminder_date" | "reminder_mode">,
-  latestWateringEvent: Pick<WateringEventRecord, "watered_at"> | null,
-  today = new Date(),
-): WateringScheduleState | null {
-  if (!reminder.next_reminder_date) {
-    return null;
-  }
-
-  const lastWateredAt = latestWateringEvent?.watered_at ?? null;
-  const reminderDate = getLocalDateFromDateValue(reminder.next_reminder_date);
-  const daysUntilDue = getDayDifference(today, reminderDate);
-  const helperText =
-    reminder.reminder_mode === "fixed_schedule"
-      ? "Based on this plant's fixed watering reminder."
-      : "Based on this plant's after-watering reminder.";
-
-  if (daysUntilDue < 0) {
-    const overdueDays = Math.abs(daysUntilDue);
-
-    return {
-      lastWateredAt,
-      lastWateredLabel: formatLastWateredLabel(lastWateredAt, today),
-      nextWateringDate: reminderDate,
-      nextWateringLabel: `Overdue by ${overdueDays} day${overdueDays === 1 ? "" : "s"}`,
-      status: "overdue",
-      helperText,
-    };
-  }
-
-  if (daysUntilDue === 0) {
-    return {
-      lastWateredAt,
-      lastWateredLabel: formatLastWateredLabel(lastWateredAt, today),
-      nextWateringDate: reminderDate,
-      nextWateringLabel: "Due today",
-      status: "due-today",
-      helperText,
-    };
-  }
-
-  if (daysUntilDue === 1) {
-    return {
-      lastWateredAt,
-      lastWateredLabel: formatLastWateredLabel(lastWateredAt, today),
-      nextWateringDate: reminderDate,
-      nextWateringLabel: "Due tomorrow",
-      status: "upcoming",
-      helperText,
-    };
-  }
-
-  return {
-    lastWateredAt,
-    lastWateredLabel: formatLastWateredLabel(lastWateredAt, today),
-    nextWateringDate: reminderDate,
-    nextWateringLabel: `Due in ${daysUntilDue} days`,
-    status: "upcoming",
-    helperText,
-  };
+function formatLastWateredLabel(wateredOn: string | null, today: string) {
+  if (!wateredOn) return "Not watered yet";
+  const daysAgo = calendarDayDifference(wateredOn, today);
+  if (daysAgo === 0) return "Watered today";
+  if (daysAgo === 1) return "Watered yesterday";
+  if (daysAgo > 1 && daysAgo < 7) return `Watered ${daysAgo} days ago`;
+  return `Watered ${formatCalendarDate(wateredOn)}`;
 }
 
 export function getReminderAwareWateringScheduleState(
-  plant: Pick<PlantRecord, "watering_interval_days">,
-  latestWateringEvent: Pick<WateringEventRecord, "watered_at"> | null,
-  reminder: Pick<
-    WateringReminderRecord,
-    "enabled" | "next_reminder_date" | "reminder_mode"
-  > | null,
-  today = new Date(),
+  plant: WateringPlant,
+  latestWateringEvent: WateringEventDate | null,
+  reminder: WateringReminderRecord | null,
+  today = calendarDate(),
+  timezone?: string | null,
 ): WateringScheduleState {
-  if (reminder?.enabled && reminder.next_reminder_date) {
-    const reminderSchedule = getReminderScheduleState(reminder, latestWateringEvent, today);
+  const lastWateredOn = latestWateringEvent ? recordedWateringDate(latestWateringEvent, timezone) : null;
+  const lastWateredLabel = formatLastWateredLabel(lastWateredOn, today);
+  const effectiveDate = getEffectiveReminderDate(plant, reminder);
+  const interval = plant.watering_interval_days;
+  const nextWateringDate = effectiveDate ?? (lastWateredOn && interval ? addCalendarDays(lastWateredOn, interval) : null);
+  const base = { lastWateredOn, lastWateredLabel, nextWateringDate };
 
-    if (reminderSchedule) {
-      return reminderSchedule;
-    }
+  if (!nextWateringDate) {
+    return interval
+      ? { ...base, status: "not-watered", nextWateringLabel: "No watering recorded yet", helperText: `Record watering to start using your ${interval}-day care interval.` }
+      : { ...base, status: "no-interval", nextWateringLabel: "No watering interval set yet", helperText: "You can still record watering or schedule a one-time reminder." };
   }
 
-  return getWateringScheduleState(plant, latestWateringEvent, today);
+  const helperText = effectiveDate
+    ? reminder?.reminder_mode === "fixed_schedule" ? "One-time watering reminder." : "Recurring watering reminder."
+    : `Care guidance based on your ${interval}-day interval.`;
+  const daysUntil = calendarDayDifference(today, nextWateringDate);
+  if (daysUntil < 0) {
+    const overdueDays = Math.abs(daysUntil);
+    return { ...base, helperText, status: "overdue", nextWateringLabel: `Overdue by ${overdueDays} day${overdueDays === 1 ? "" : "s"}` };
+  }
+  if (daysUntil === 0) {
+    return { ...base, helperText, status: "due-today", nextWateringLabel: "Due today" };
+  }
+
+  const snoozed = effectiveDate && reminder?.original_due_date && effectiveDate > reminder.original_due_date;
+  return {
+    ...base, helperText, status: "upcoming",
+    nextWateringLabel: snoozed
+      ? `Snoozed until ${formatCalendarDate(effectiveDate)}`
+      : daysUntil === 1 ? "Due tomorrow" : `Due in ${daysUntil} days`,
+  };
 }

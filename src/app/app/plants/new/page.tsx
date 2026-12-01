@@ -14,6 +14,7 @@ import { getAuthState } from "@/lib/auth";
 import { listPlantRoomsForUser } from "@/lib/rooms/data";
 import { getUserAppPreferencesForUser } from "@/lib/user-preferences/data";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { calendarDate } from "@/lib/watering/dates";
 
 type NewPlantPageProps = {
   searchParams: Promise<{
@@ -74,6 +75,7 @@ export default async function NewPlantPage({ searchParams }: NewPlantPageProps) 
           previewCareProfileAction={previewCareProfileForPlantNamesAction}
           showReminderSetup
           defaultReminderEnabled={defaultReminderEnabled}
+          reminderToday={calendarDate(new Date(), preferencesResult.data?.watering_timezone)}
           calendarConnected={calendarConnected}
         />
       </div>

@@ -11,6 +11,7 @@ import {
 } from "@/lib/rooms/data";
 import { updateDefaultNewPlantRemindersForUser } from "@/lib/user-preferences/data";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { normalizeWateringTimezone } from "@/lib/watering/dates";
 
 async function getSignedInSettingsContext() {
   const authState = await getAuthState();
@@ -123,4 +124,27 @@ export async function updateReminderDefaultPreferenceAction(formData: FormData) 
   revalidatePath("/app/settings");
   revalidatePath("/app/plants/new");
   redirectWithReminderPreferenceStatus(enabled ? "on" : "off");
+}
+
+export async function confirmWateringTimezoneAction(
+  previousState: { status: "idle" | "success" | "error"; message: string | null },
+  formData: FormData,
+): Promise<typeof previousState> {
+  const value = formData.get("wateringTimezone");
+  const timezone = typeof value === "string" ? normalizeWateringTimezone(value) : null;
+  if (!timezone) {
+    return { status: "error", message: "Could not recognize this device timezone." };
+  }
+
+  const { supabase, user } = await getSignedInSettingsContext();
+  const { error } = await supabase.from("user_app_preferences").upsert(
+    { user_id: user.id, watering_timezone: timezone },
+    { onConflict: "user_id" },
+  );
+  if (error) {
+    return { status: "error", message: "Could not save your watering timezone. Please retry." };
+  }
+
+  revalidatePath("/app", "layout");
+  return { status: "success", message: "Watering timezone confirmed." };
 }

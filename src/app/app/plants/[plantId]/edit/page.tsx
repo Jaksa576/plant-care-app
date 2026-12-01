@@ -14,7 +14,7 @@ import { StatusPill } from "@/components/status-pill";
 import { getAuthState } from "@/lib/auth";
 import { getPlantForUser } from "@/lib/plants/data";
 import { getPlantPrimaryLabel } from "@/lib/plants/presenters";
-import { toPlantFormValues } from "@/lib/plants/forms";
+import { toPlantFormValues, WATERING_INTERVAL_FOCUS } from "@/lib/plants/forms";
 import { listPlantRoomsForUser } from "@/lib/rooms/data";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -26,11 +26,12 @@ type EditPlantPageProps = {
     created?: string;
     updated?: string;
     archiveError?: string;
+    focus?: string;
   }>;
 };
 
 export default async function EditPlantPage({ params, searchParams }: EditPlantPageProps) {
-  const [{ plantId }, { created, updated, archiveError }, authState] = await Promise.all([
+  const [{ plantId }, { created, updated, archiveError, focus }, authState] = await Promise.all([
     params,
     searchParams,
     getAuthState(),
@@ -117,6 +118,7 @@ export default async function EditPlantPage({ params, searchParams }: EditPlantP
               title="Keep this record beginner-friendly"
               description="You can update names, location, notes, and user-editable watering guidance here without turning this slice into watering workflow logic."
               initialValues={toPlantFormValues(plant)}
+              focusWateringInterval={focus === WATERING_INTERVAL_FOCUS}
               rooms={roomsResult.data ?? []}
               previewCareProfileAction={previewCareProfileForPlantNamesAction}
             />
